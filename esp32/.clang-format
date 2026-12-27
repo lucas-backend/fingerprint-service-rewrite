@@ -1,0 +1,6 @@
+BasedOnStyle: Google
+ColumnLimit: 95
+DerivePointerAlignment: false
+PointerAlignment: Right
+AllowShortFunctionsOnASingleLine: Inline
+IncludeBlocks: Preserve

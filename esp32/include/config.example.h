@@ -1,14 +1,14 @@
 #pragma once
 
-// Copy this file to config.h and replace every placeholder.
-// Never commit config.h or real credentials.
+// Salin file ini menjadi config.h lalu ganti semua nilai contoh.
+// config.h jangan pernah di-commit.
 
 #define WIFI_SSID "your-wifi-ssid"
 #define WIFI_PASSWORD "your-wifi-password"
 
-// Use an address reachable from the ESP32; localhost refers to the ESP32.
+// Pakai alamat yang bisa dijangkau ESP32; "localhost" berarti ESP32 itu sendiri.
 #define SERVER_URL "http://192.168.1.100:3000/api/fingerprint/identify"
 #define SERVER_ENROLL_URL "http://192.168.1.100:3000/api/fingerprint/enroll/raw"
 
-// Clients must send auth:<token> before issuing WebSocket commands.
+// Klien WebSocket harus mengirim auth:<token> sebelum memberi perintah.
 #define WEBSOCKET_TOKEN "replace-with-a-long-random-token"

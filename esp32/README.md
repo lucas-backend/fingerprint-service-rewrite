@@ -2,6 +2,18 @@
 
 Firmware ESP32 untuk membaca image sidik jari dari sensor **R503** melalui UART, lalu mengirimkan image mentah (raw) tersebut ke **server** melalui HTTP.
 
+> **Struktur kode sudah dipecah menjadi modul.** Bagian README di bawah yang menyebut `main.cpp`, `fingerprint.h`, atau env `esp32dev` belum diperbarui.
+>
+> | Lokasi | Isi |
+> | --- | --- |
+> | `src/gate/main.cpp` | firmware gerbang |
+> | `lib/R503Protocol`, `lib/R503` | protokol paket dan driver sensor |
+> | `lib/GateNetwork` | WiFi dan pengiriman HTTP |
+> | `lib/LegacyControl` | mode enroll, menu serial, WebSocket (sementara) |
+> | `include/board_pins.h`, `include/app_settings.h` | pin, baud rate, batas waktu |
+>
+> Build: `pio run`. Flash: `pio run -t upload`. Uji protokol di komputer: `pio test -e native`.
+
 ---
 
 ## 1. Overview
