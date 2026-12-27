@@ -31,3 +31,5 @@ void WifiLink::keepAlive() {
   lastRetryMs_ = millis();
   WiFi.reconnect();
 }
+
+bool WifiLink::connected() const { return WiFi.status() == WL_CONNECTED; }

@@ -10,6 +10,8 @@ class WifiLink {
   // Panggil di setiap loop().
   void keepAlive();
 
+  bool connected() const;
+
  private:
   uint32_t lastRetryMs_ = 0;
 };

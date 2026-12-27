@@ -36,11 +36,13 @@ uint16_t sumOfBytes(uint16_t word) {
 
 }  // namespace
 
-void buildCommandPacket(Command command, uint8_t (&out)[kCommandPacketSize]) {
+namespace {
+
+size_t writeCommand(Command command, const uint8_t *params, size_t paramCount, uint8_t *out) {
   const uint8_t pid = static_cast<uint8_t>(PacketId::Command);
   const uint8_t instruction = static_cast<uint8_t>(command);
-  const uint16_t length = 1 + kChecksumSize;
-  const uint16_t checksum = static_cast<uint16_t>(pid + sumOfBytes(length) + instruction);
+  const uint16_t length = static_cast<uint16_t>(1 + paramCount + kChecksumSize);
+  uint16_t checksum = static_cast<uint16_t>(pid + sumOfBytes(length) + instruction);
 
   out[0] = kHeaderHigh;
   out[1] = kHeaderLow;
@@ -51,8 +53,29 @@ void buildCommandPacket(Command command, uint8_t (&out)[kCommandPacketSize]) {
   out[7] = static_cast<uint8_t>(length >> 8);
   out[8] = static_cast<uint8_t>(length & 0xFF);
   out[9] = instruction;
-  out[10] = static_cast<uint8_t>(checksum >> 8);
-  out[11] = static_cast<uint8_t>(checksum & 0xFF);
+
+  size_t position = 10;
+  for (size_t i = 0; i < paramCount; i++) {
+    out[position++] = params[i];
+    checksum = static_cast<uint16_t>(checksum + params[i]);
+  }
+  out[position++] = static_cast<uint8_t>(checksum >> 8);
+  out[position++] = static_cast<uint8_t>(checksum & 0xFF);
+  return position;
+}
+
+}  // namespace
+
+void buildCommandPacket(Command command, uint8_t (&out)[kCommandPacketSize]) {
+  writeCommand(command, nullptr, 0, out);
+}
+
+size_t buildCommandPacket(Command command, const uint8_t *params, size_t paramCount,
+                          uint8_t (&out)[kMaxCommandPacketSize]) {
+  if (paramCount > kMaxCommandParams) {
+    return 0;
+  }
+  return writeCommand(command, params, paramCount, out);
 }
 
 ReadStatus readPacket(ByteSource &source, Packet &packet) {

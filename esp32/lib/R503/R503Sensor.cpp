@@ -7,6 +7,11 @@
 
 namespace {
 
+constexpr uint32_t kKnownBauds[] = {57600, 115200};
+constexpr uint32_t kBaudUnit = 9600;            // register baud = baud / 9600
+constexpr uint8_t kBaudRegister = 4;            // nomor parameter SetSysPara
+constexpr size_t kUartRxBuffer = 1024;
+
 // Membaca byte UART dengan satu batas waktu untuk seluruh balasan.
 class UartByteSource : public r503::ByteSource {
  public:
@@ -66,39 +71,69 @@ SensorStatus receiveAck(r503::ByteSource &source, r503::Packet &packet) {
 
 }  // namespace
 
-const char *toString(SensorStatus status) {
-  switch (status) {
-    case SensorStatus::Ok:
-      return "ok";
-    case SensorStatus::NoFinger:
-      return "jari tidak terdeteksi";
-    case SensorStatus::NoResponse:
-      return "sensor tidak menjawab";
-    case SensorStatus::BadPacket:
-      return "paket sensor rusak";
-    case SensorStatus::Rejected:
-      return "perintah ditolak sensor";
-    case SensorStatus::WrongImageSize:
-      return "ukuran gambar tidak sesuai";
-  }
-  return "tidak diketahui";
-}
-
 R503Sensor::R503Sensor(HardwareSerial &uart) : uart_(uart) {}
 
-void R503Sensor::begin(uint32_t baud, int8_t rxPin, int8_t txPin) {
-  uart_.begin(baud, SERIAL_8N1, rxPin, txPin);
+uint32_t R503Sensor::begin(uint32_t targetBaud, int8_t rxPin, int8_t txPin) {
+  rxPin_ = rxPin;
+  txPin_ = txPin;
+  uart_.setRxBufferSize(kUartRxBuffer);
+  delay(settings::kR503BootMs);
+
+  openUart(targetBaud);
+  if (answers()) {
+    return targetBaud;
+  }
+  for (const uint32_t baud : kKnownBauds) {
+    if (baud == targetBaud) {
+      continue;
+    }
+    openUart(baud);
+    if (!answers()) {
+      continue;
+    }
+    if (setBaud(targetBaud) != SensorStatus::Ok) {
+      return baud;  // sensor menolak; tetap pakai baud lama
+    }
+    openUart(targetBaud);
+    delay(100);
+    return answers() ? targetBaud : 0;
+  }
+  openUart(targetBaud);
+  return 0;
 }
 
-void R503Sensor::sendCommand(r503::Command command) {
+void R503Sensor::openUart(uint32_t baud) {
+  uart_.end();
+  uart_.begin(baud, SERIAL_8N1, rxPin_, txPin_);
+}
+
+bool R503Sensor::answers() {
+  const uint8_t password[4] = {0, 0, 0, 0};  // sandi bawaan R503
+  sendCommand(r503::Command::VerifyPassword, password, sizeof(password));
+
+  UartByteSource source(uart_, settings::kR503ProbeTimeoutMs);
+  r503::Packet packet;
+  return receiveAck(source, packet) == SensorStatus::Ok;
+}
+
+SensorStatus R503Sensor::setBaud(uint32_t baud) {
+  const uint8_t params[2] = {kBaudRegister, static_cast<uint8_t>(baud / kBaudUnit)};
+  sendCommand(r503::Command::SetSysPara, params, sizeof(params));
+
+  UartByteSource source(uart_, settings::kR503ReplyTimeoutMs);
+  r503::Packet packet;
+  return receiveAck(source, packet);
+}
+
+void R503Sensor::sendCommand(r503::Command command, const uint8_t *params, size_t paramCount) {
   // Buang sisa balasan lama sebelum mengirim perintah baru.
   while (uart_.available()) {
     uart_.read();
   }
 
-  uint8_t packet[r503::kCommandPacketSize];
-  r503::buildCommandPacket(command, packet);
-  uart_.write(packet, sizeof(packet));
+  uint8_t packet[r503::kMaxCommandPacketSize];
+  const size_t size = r503::buildCommandPacket(command, params, paramCount, packet);
+  uart_.write(packet, size);
   uart_.flush();
 }
 

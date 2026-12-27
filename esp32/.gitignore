@@ -6,3 +6,6 @@
 # See include/config.example.h -> copy to include/config.h
 include/config.h
 config.h
+
+# Skrip Python
+__pycache__/

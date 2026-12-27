@@ -34,6 +34,17 @@ void assertStatus(r503::ReadStatus expected, r503::ReadStatus actual) {
   TEST_ASSERT_EQUAL_INT(static_cast<int>(expected), static_cast<int>(actual));
 }
 
+void test_builds_set_baud_command() {
+  const uint8_t params[] = {4, 12};  // register baud = 12 x 9600
+  const uint8_t expected[] = {0xEF, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0x01,
+                              0x00, 0x05, 0x0E, 0x04, 0x0C, 0x00, 0x24};
+  uint8_t packet[r503::kMaxCommandPacketSize];
+  const size_t size =
+      r503::buildCommandPacket(r503::Command::SetSysPara, params, sizeof(params), packet);
+  TEST_ASSERT_EQUAL_UINT(sizeof(expected), size);
+  TEST_ASSERT_EQUAL_MEMORY(expected, packet, sizeof(expected));
+}
+
 void test_builds_get_image_command() {
   const uint8_t expected[] = {0xEF, 0x01, 0xFF, 0xFF, 0xFF, 0xFF,
                               0x01, 0x00, 0x03, 0x01, 0x00, 0x05};
@@ -116,6 +127,7 @@ void tearDown() {}
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_builds_get_image_command);
+  RUN_TEST(test_builds_set_baud_command);
   RUN_TEST(test_builds_up_image_command);
   RUN_TEST(test_reads_ack_packet);
   RUN_TEST(test_skips_noise_before_header);

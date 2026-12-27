@@ -14,13 +14,20 @@
 namespace r503 {
 
 enum class PacketId : uint8_t { Command = 0x01, Data = 0x02, Ack = 0x07, End = 0x08 };
-enum class Command : uint8_t { GetImage = 0x01, UpImage = 0x0A };
+enum class Command : uint8_t {
+  GetImage = 0x01,
+  UpImage = 0x0A,
+  SetSysPara = 0x0E,
+  VerifyPassword = 0x13,
+};
 
 // Kode konfirmasi (byte pertama payload paket ACK).
 constexpr uint8_t kConfirmOk = 0x00;
 constexpr uint8_t kConfirmNoFinger = 0x02;
 
-constexpr size_t kCommandPacketSize = 12;
+constexpr size_t kCommandPacketSize = 12;  // perintah tanpa parameter
+constexpr size_t kMaxCommandParams = 8;
+constexpr size_t kMaxCommandPacketSize = kCommandPacketSize + kMaxCommandParams;
 constexpr size_t kMaxPayload = 256;  // ukuran paket data terbesar di R503
 
 struct Packet {
@@ -42,6 +49,11 @@ class ByteSource {
 enum class ReadStatus { Ok, Timeout, BadAddress, BadLength, BadChecksum };
 
 void buildCommandPacket(Command command, uint8_t (&out)[kCommandPacketSize]);
+
+// Perintah dengan parameter. Mengembalikan jumlah byte yang ditulis ke `out`,
+// atau 0 bila parameternya lebih dari kMaxCommandParams.
+size_t buildCommandPacket(Command command, const uint8_t *params, size_t paramCount,
+                          uint8_t (&out)[kMaxCommandPacketSize]);
 
 // Melewati byte sampah sampai header EF 01, lalu membaca satu paket utuh.
 ReadStatus readPacket(ByteSource &source, Packet &packet);

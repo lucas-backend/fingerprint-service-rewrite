@@ -1,91 +1,85 @@
-// Firmware gerbang: ambil gambar sidik jari dari R503, kirim ke server.
+// Firmware gerbang: identifikasi sidik jari lewat WiFi.
 
 #include <Arduino.h>
+#include <AudioPlayer.h>
+#include <GateController.h>
 #include <IdentifyClient.h>
+#include <LcdDisplay.h>
 #include <Log.h>
 #include <R503Sensor.h>
-#include <SerialMenu.h>
-#include <WebSocketControl.h>
 #include <WifiLink.h>
 
-#include "board_pins.h"
+#include "GateHardware.h"
 #include "app_settings.h"
+#include "board_pins.h"
+#include "root_ca.h"
 
 // Kredensial dari include/config.h (gitignored) atau build_flags.
 #if __has_include("config.h")
 #include "config.h"
 #endif
 
-#if !defined(WIFI_SSID) || !defined(WIFI_PASSWORD)
-#error "WIFI_SSID dan WIFI_PASSWORD harus ada di include/config.h atau build_flags"
+#if !defined(WIFI_SSID) || !defined(WIFI_PASSWORD) || !defined(SERVER_URL)
+#error "WIFI_SSID, WIFI_PASSWORD, dan SERVER_URL harus ada di include/config.h atau build_flags"
 #endif
-#if !defined(SERVER_URL) || !defined(SERVER_ENROLL_URL)
-#error "SERVER_URL dan SERVER_ENROLL_URL harus ada di include/config.h atau build_flags"
+#ifndef DEVICE_KEY
+#define DEVICE_KEY ""
 #endif
-#ifndef WEBSOCKET_TOKEN
-#error "WEBSOCKET_TOKEN harus ada di include/config.h atau build_flags"
+#ifndef SERVER_ROOT_CA
+#define SERVER_ROOT_CA kDefaultRootCa
 #endif
 
 namespace {
 
 HardwareSerial r503Uart(2);
+HardwareSerial audioUart(1);
+
 R503Sensor sensor(r503Uart);
-FingerprintImage image;
-
+LcdDisplay lcd;
+AudioPlayer audio(audioUart);
 WifiLink wifi;
-IdentifyClient client(SERVER_URL, SERVER_ENROLL_URL);
+IdentifyClient client(SERVER_URL, DEVICE_KEY, SERVER_ROOT_CA);
 
-DeviceMode deviceMode;
-SerialMenu serialMenu(deviceMode);
-WebSocketControl webSocket(deviceMode, settings::kWebSocketPort, WEBSOCKET_TOKEN);
+GateHardware hardware(sensor, client, wifi, lcd, audio);
+GateController gate(hardware, {settings::kFingerPollMs, settings::kSensorRetryMs,
+                               settings::kImageSettleDelayMs, settings::kResultHoldMs});
 
-void sendImage() {
-  const bool sent = deviceMode.isEnrolling()
-                        ? client.enroll(image, deviceMode.enrollmentUserId())
-                        : client.identify(image);
-  LOG_INFO(">>> Upload ke server %s <<<", sent ? "BERHASIL" : "GAGAL");
-}
-
-// Satu putaran: potret jari, pindahkan gambarnya, lalu kirim.
-void scanFinger() {
-  LOG_INFO("\nMode aktif: %s. Tempelkan jari...",
-           deviceMode.isEnrolling() ? "ENROLLMENT" : "IDENTIFICATION");
-
-  const SensorStatus captured = sensor.captureFinger();
-  if (captured != SensorStatus::Ok) {
-    LOG_INFO("Gagal mengambil fingerprint: %s", toString(captured));
-    delay(settings::kCaptureRetryDelayMs);
+// Untuk uji tahan: heap terendah tidak boleh terus turun.
+void reportHeap() {
+  static uint32_t lastReportMs = 0;
+  if (millis() - lastReportMs < settings::kHeapReportMs) {
     return;
   }
-  delay(settings::kImageSettleDelayMs);
-
-  const SensorStatus downloaded = sensor.downloadImage(image);
-  if (downloaded != SensorStatus::Ok) {
-    LOG_ERROR("UpImage gagal: %s (%u byte). Gambar tidak dikirim.", toString(downloaded),
-              static_cast<unsigned>(image.size));
-  } else {
-    sendImage();
-  }
-  delay(settings::kScanCooldownMs);
+  lastReportMs = millis();
+  LOG_INFO("Uptime %lu menit, heap bebas %u, terendah %u", millis() / 60000UL,
+           ESP.getFreeHeap(), ESP.getMinFreeHeap());
 }
 
 }  // namespace
 
 void setup() {
   Serial.begin(settings::kSerialBaud);
-  Serial.setTimeout(settings::kSerialTimeoutMs);
 
-  sensor.begin(settings::kR503Baud, pins::kR503Rx, pins::kR503Tx);
+  lcd.begin(pins::kLcdSda, pins::kLcdScl);
+  hardware.show(GateEvent::Booting, "", false);
+  audio.begin(pins::kAudioRx, pins::kAudioTx, settings::kAudioVolume);
+
+  const uint32_t baud = sensor.begin(settings::kR503Baud, pins::kR503Rx, pins::kR503Tx);
+  if (baud == 0) {
+    LOG_ERROR("R503 tidak menjawab.");
+  } else {
+    LOG_INFO("R503 siap pada %u baud.", baud);
+  }
+
+  if (strlen(DEVICE_KEY) == 0) {
+    LOG_INFO("DEVICE_KEY kosong: backend yang mewajibkannya akan menolak alat ini.");
+  }
   wifi.begin(WIFI_SSID, WIFI_PASSWORD);
-  webSocket.begin();
-  serialMenu.printHelp();
-
-  delay(1000);
 }
 
 void loop() {
   wifi.keepAlive();
-  webSocket.loop();
-  serialMenu.poll();
-  scanFinger();
+  gate.tick();
+  reportHeap();
+  delay(5);
 }
