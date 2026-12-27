@@ -2,20 +2,15 @@
 
 #include <Arduino.h>
 #include <AudioPlayer.h>
-#include <Feedback.h>
 #include <FingerprintImage.h>
+#include <HardwareTest.h>
 #include <LcdDisplay.h>
 #include <R503Sensor.h>
-#include <Wire.h>
 
 #include "app_settings.h"
 #include "board_pins.h"
 
 namespace {
-
-constexpr uint32_t kFingerWaitMs = 15000;
-constexpr uint32_t kTrackGapMs = 3000;
-constexpr uint8_t kLastTrack = 6;
 
 HardwareSerial r503Uart(2);
 HardwareSerial audioUart(1);
@@ -32,73 +27,19 @@ void printMenu() {
   Serial.println("r  uji sensor R503");
 }
 
-void scanI2c() {
-  Wire.begin(pins::kLcdSda, pins::kLcdScl);
-  int found = 0;
-  for (uint8_t address = 1; address < 127; address++) {
-    Wire.beginTransmission(address);
-    if (Wire.endTransmission() == 0) {
-      Serial.printf("Perangkat di 0x%02X\n", address);
-      found++;
-    }
-  }
-  Serial.printf("%d perangkat ditemukan.\n", found);
-}
-
-void testLcd() {
-  if (lcd.begin(pins::kLcdSda, pins::kLcdScl)) {
-    lcd.show("Uji LCD berhasil", "0123456789ABCDEF");
-    Serial.println("LCD terdeteksi. Periksa dua baris teks di layar.");
-  }
-}
-
-void testAudio() {
-  for (uint8_t track = 1; track <= kLastTrack; track++) {
-    Serial.printf("Memutar /mp3/%04u.mp3\n", track);
-    audio.play(track);
-    delay(kTrackGapMs);
-  }
-  Serial.println("Selesai. Bila tidak ada suara, cek kartu microSD, kabel, dan speaker.");
-}
-
-void testSensor() {
-  const uint32_t baud = sensor.begin(settings::kR503Baud, pins::kR503Rx, pins::kR503Tx);
-  if (baud == 0) {
-    Serial.println("R503 tidak menjawab. Cek catu 3.3V dan kabel TX/RX.");
-    return;
-  }
-  Serial.printf("R503 menjawab pada %u baud. Tempelkan jari...\n", baud);
-
-  const uint32_t startMs = millis();
-  SensorStatus status = sensor.captureFinger();
-  while (status != SensorStatus::Ok && millis() - startMs < kFingerWaitMs) {
-    delay(200);
-    status = sensor.captureFinger();
-  }
-  if (status != SensorStatus::Ok) {
-    Serial.printf("Gagal: %s\n", toString(status));
-    return;
-  }
-
-  const uint32_t downloadStartMs = millis();
-  status = sensor.downloadImage(image);
-  Serial.printf("Gambar: %s, %u byte, %lu ms\n", toString(status),
-                static_cast<unsigned>(image.size), millis() - downloadStartMs);
-}
-
 void run(char command) {
   switch (command) {
     case 'i':
-      scanI2c();
+      hwtest::scanI2c(Serial);
       break;
     case 'l':
-      testLcd();
+      hwtest::testLcd(lcd, Serial);
       break;
     case 'a':
-      testAudio();
+      hwtest::testAudio(audio, Serial);
       break;
     case 'r':
-      testSensor();
+      hwtest::testSensor(sensor, image, Serial);
       break;
     case '\r':
     case '\n':

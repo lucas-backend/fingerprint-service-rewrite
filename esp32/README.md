@@ -47,6 +47,7 @@ Salin `include/config.example.h` menjadi `include/config.h` (tidak ikut di-commi
 | `WIFI_SSID`, `WIFI_PASSWORD` | WiFi WPA2 2,4 GHz tanpa halaman login |
 | `SERVER_URL` | endpoint identify backend limen |
 | `DEVICE_KEY` | `deviceKey` dari `POST /api/v1/devices` |
+| `REMOTE_PASSWORD` | opsional, menyalakan konsol WiFi dan OTA (8 sampai 63 karakter tanpa spasi) |
 | `SERVER_ROOT_CA` | opsional, bila server tidak memakai Let's Encrypt atau Google |
 
 Sertifikat server diverifikasi terhadap root CA. Tanggal kedaluwarsa tidak diperiksa karena build
@@ -62,6 +63,32 @@ pio run -t upload                # 3. gerbang
 pio device monitor -e gate       # Serial Monitor (hwtest: -e hwtest)
 pio test -e native               # uji logika di komputer (butuh g++)
 ```
+
+## Kontrol lewat WiFi
+
+Isi `REMOTE_PASSWORD`, lalu flash **sekali lewat USB**. Saat tersambung WiFi, LCD menampilkan IP alat
+selama 3 detik. ESP32 dan komputer harus di jaringan yang sama.
+
+Konsol (atau PuTTY mode Telnet, port 23):
+
+```sh
+pio device monitor --port socket://<IP>:23 --echo
+```
+
+Ketik password, lalu perintah `status`, `i`, `l`, `a`, `r`, `restart`, atau `exit`. Log gerbang ikut
+tampil di sana. Gerbang berhenti memindai selama perintah uji berjalan. Hanya satu klien sekaligus;
+tiga kali salah password mengunci konsol 30 detik.
+
+Upload firmware (PowerShell):
+
+```powershell
+$env:GATE_PASSWORD = "<REMOTE_PASSWORD>"
+pio run -e gate-ota -t upload --upload-port <IP>
+```
+
+Firewall Windows harus mengizinkan Python menerima sambungan masuk. Bila firmware baru tidak bisa
+menyambung WiFi, flash lagi lewat USB. Konsol tidak dienkripsi dan OTA hanya dilindungi password:
+pakai di jaringan yang dipercaya. Pesan saat boot dan pesan crash hanya keluar lewat USB.
 
 ## Layar dan suara gerbang
 
@@ -135,5 +162,7 @@ sensor tersebut sampai nilainya dikembalikan ke `57600` dan di-flash sekali.
 | `lib/GateNetwork` | WiFi dan HTTP/HTTPS |
 | `lib/Peripherals` | LCD dan DFPlayer |
 | `lib/StationProtocol` | frame dan perintah stasiun |
-| `lib/Log` | log Serial, dimatikan di stasiun |
+| `lib/Log` | log Serial dan konsol WiFi, dimatikan di stasiun |
+| `lib/ConsoleSession`, `lib/RemoteConsole` | konsol WiFi |
+| `lib/HardwareTest` | uji hardware, dipakai `hwtest` dan konsol WiFi |
 | `test` | uji `native` |

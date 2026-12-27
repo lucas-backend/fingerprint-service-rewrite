@@ -38,6 +38,10 @@ class GateController {
   // Panggil terus-menerus dari loop(). Tidak melakukan apa-apa sampai waktunya.
   void tick();
 
+  // Dipanggil setelah layar dipakai untuk hal lain: teks gerbang ditulis ulang,
+  // dan jari yang menempel harus diangkat dulu sebelum dipindai.
+  void redraw();
+
  private:
   enum class State { Idle, ShowingResult, SensorDown };
 

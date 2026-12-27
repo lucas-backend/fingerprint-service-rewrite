@@ -50,6 +50,17 @@ void GateController::tick() {
   nextPollMs_ = ports_.nowMs() + interval;
 }
 
+void GateController::redraw() {
+  shown_ = GateEvent::Booting;
+  if (state_ != State::SensorDown) {
+    state_ = State::ShowingResult;
+    emptyReads_ = 0;
+    resultShownMs_ = ports_.nowMs() - timing_.resultHoldMs;
+  } else {
+    show(GateEvent::SensorFailed);
+  }
+}
+
 void GateController::waitForFinger(SensorStatus status) {
   switch (status) {
     case SensorStatus::Ok:

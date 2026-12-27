@@ -22,6 +22,9 @@ class GateHardware : public GatePorts {
   ScanResult identify() override;
   void show(GateEvent event, const char *detail, bool withSound) override;
 
+  // Buffer gambar yang sama dipakai uji sensor, supaya RAM tidak dipakai dua kali.
+  FingerprintImage &image() { return image_; }
+
  private:
   R503Sensor &sensor_;
   IdentifyClient &client_;

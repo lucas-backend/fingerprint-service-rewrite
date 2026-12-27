@@ -14,5 +14,9 @@
 // header X-Device-Key. Boleh kosong selama backend belum mewajibkannya.
 #define DEVICE_KEY ""
 
+// Password konsol WiFi (port 23) dan upload OTA, 8 sampai 63 karakter tanpa spasi.
+// Kosong berarti keduanya mati.
+#define REMOTE_PASSWORD ""
+
 // Opsional: root CA sendiri bila server tidak memakai Let's Encrypt atau Google.
 // #define SERVER_ROOT_CA "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\n"

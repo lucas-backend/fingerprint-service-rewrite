@@ -10,6 +10,7 @@
 #include <WifiLink.h>
 
 #include "GateHardware.h"
+#include "RemoteAccess.h"
 #include "app_settings.h"
 #include "board_pins.h"
 #include "root_ca.h"
@@ -24,6 +25,9 @@
 #endif
 #ifndef DEVICE_KEY
 #define DEVICE_KEY ""
+#endif
+#ifndef REMOTE_PASSWORD
+#define REMOTE_PASSWORD ""
 #endif
 #ifndef SERVER_ROOT_CA
 #define SERVER_ROOT_CA kDefaultRootCa
@@ -43,6 +47,8 @@ IdentifyClient client(SERVER_URL, DEVICE_KEY, SERVER_ROOT_CA);
 GateHardware hardware(sensor, client, wifi, lcd, audio);
 GateController gate(hardware, {settings::kFingerPollMs, settings::kSensorRetryMs,
                                settings::kImageSettleDelayMs, settings::kResultHoldMs});
+
+RemoteAccess remote(REMOTE_PASSWORD, {sensor, lcd, audio, hardware, gate, wifi});
 
 // Untuk uji tahan: heap terendah tidak boleh terus turun.
 void reportHeap() {
@@ -74,11 +80,15 @@ void setup() {
   if (strlen(DEVICE_KEY) == 0) {
     LOG_INFO("DEVICE_KEY kosong: backend yang mewajibkannya akan menolak alat ini.");
   }
+  if (strlen(REMOTE_PASSWORD) == 0) {
+    LOG_INFO("REMOTE_PASSWORD kosong: konsol WiFi dan OTA mati.");
+  }
   wifi.begin(WIFI_SSID, WIFI_PASSWORD);
 }
 
 void loop() {
   wifi.keepAlive();
+  remote.poll();
   gate.tick();
   reportHeap();
   delay(5);
