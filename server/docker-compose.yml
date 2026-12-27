@@ -1,11 +1,11 @@
 # Fingerprint service yang memakai database dan .env milik backend limen.
-# Anggap repo limen berada di sebelah repo ini. Kalau tidak, set LIMEN_ENV_FILE.
+# Anggap repo limen (folder limen-backend) berada di sebelah repo ini. Kalau tidak, set LIMEN_ENV_FILE.
 services:
   fingerprint-service:
     build:
       context: ./dotnet
     env_file:
-      - ${LIMEN_ENV_FILE:-../../limen/.env}
+      - ${LIMEN_ENV_FILE:-../../limen-backend/.env}
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       # "localhost" di dalam container adalah container itu sendiri.

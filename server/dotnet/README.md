@@ -60,7 +60,7 @@ dibaca dari sana; environment variable asli tetap menang. Pengaturan lain ada di
 
 ## Menjalankan lokal
 
-Letakkan repo `limen` di sebelah repo ini, lalu:
+Letakkan repo limen di folder `limen-backend` di sebelah repo ini, lalu:
 
 ```powershell
 dotnet run
@@ -77,7 +77,7 @@ Dari folder `server`:
 docker compose up -d --build
 ```
 
-Compose membaca `../../limen/.env`. Container listen pada port 8080, diteruskan
+Compose membaca `../../limen-backend/.env`. Container listen pada port 8080, diteruskan
 ke port host `5001`, dan memakai user non-root.
 
 ## Endpoint utama
