@@ -1,6 +1,7 @@
-// Uji protokol stasiun registrasi: pio test -e native
+// Uji protokol dan sesi stasiun registrasi: pio test -e native
 
 #include <StationProtocol.h>
+#include <StationSession.h>
 #include <string.h>
 #include <unity.h>
 
@@ -55,6 +56,119 @@ void test_reads_commands() {
   assertCommand(station::Command::Ping, feedLine(reader, "PING\n"));  // pulih
 }
 
+// Perangkat tiruan: waktu maju hanya lewat wait(), perintah datang pada waktunya.
+class FakePorts : public station::Ports {
+ public:
+  struct Scheduled {
+    uint32_t atMs;
+    station::Command command;
+  };
+
+  uint32_t now = 0;
+  Scheduled queue[4] = {};
+  int queued = 0;
+  int taken = 0;
+  uint32_t fingerFromMs = 0;
+  uint32_t fingerUntilMs = 0xFFFFFFFFu;
+  uint32_t downloadMs = 0;
+  int images = 0;
+  int frames = 0;
+  station::Status lastStatus = station::Status::Ok;
+  station::Prompt lastPrompt = station::Prompt::Waiting;
+
+  void send(station::Command command, uint32_t atMs = 0) { queue[queued++] = {atMs, command}; }
+
+  uint32_t nowMs() override { return now; }
+  void wait(uint32_t ms) override { now += ms; }
+  station::Command readCommand() override {
+    if (taken < queued && queue[taken].atMs <= now) {
+      return queue[taken++].command;
+    }
+    return station::Command::None;
+  }
+  SensorStatus captureFinger() override {
+    return now >= fingerFromMs && now < fingerUntilMs ? SensorStatus::Ok : SensorStatus::NoFinger;
+  }
+  SensorStatus downloadImage() override {
+    now += downloadMs;
+    return SensorStatus::Ok;
+  }
+  void sendFrame(station::Status status, bool withImage) override {
+    frames++;
+    images += withImage ? 1 : 0;
+    lastStatus = status;
+  }
+  void show(station::Prompt prompt) override { lastPrompt = prompt; }
+};
+
+constexpr station::Timing kTiming = {15000, 100, 100, 10000};
+
+void test_capture_enters_mode_and_idle_leaves_it() {
+  FakePorts ports;
+  station::Session session(ports, kTiming);
+  ports.send(station::Command::Capture);
+  TEST_ASSERT_FALSE(session.poll());
+  TEST_ASSERT_TRUE(session.active());
+  TEST_ASSERT_EQUAL_INT(1, ports.images);
+
+  ports.now += kTiming.idleMs - 1;
+  TEST_ASSERT_FALSE(session.poll());
+  ports.now += 1;
+  TEST_ASSERT_TRUE(session.poll());
+  TEST_ASSERT_FALSE(session.active());
+}
+
+void test_abort_while_waiting_sends_nothing() {
+  FakePorts ports;
+  ports.fingerFromMs = 0xFFFFFFFFu;
+  station::Session session(ports, kTiming);
+  ports.send(station::Command::Capture);
+  ports.send(station::Command::Abort, 500);
+  TEST_ASSERT_TRUE(session.poll());
+  TEST_ASSERT_FALSE(session.active());
+  TEST_ASSERT_EQUAL_INT(0, ports.frames);
+}
+
+void test_abort_during_download_sends_nothing() {
+  FakePorts ports;
+  ports.downloadMs = 3500;
+  station::Session session(ports, kTiming);
+  ports.send(station::Command::Capture);
+  ports.send(station::Command::Abort, 1000);
+  TEST_ASSERT_TRUE(session.poll());
+  TEST_ASSERT_EQUAL_INT(0, ports.frames);
+}
+
+void test_next_sample_needs_the_finger_lifted() {
+  FakePorts ports;
+  station::Session session(ports, kTiming);
+  ports.send(station::Command::Capture);
+  session.poll();
+  ports.send(station::Command::Capture);  // jari tidak pernah diangkat
+  session.poll();
+  TEST_ASSERT_EQUAL_INT(1, ports.images);
+  TEST_ASSERT_EQUAL_INT(2, ports.frames);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(station::Status::NoFinger),
+                        static_cast<int>(ports.lastStatus));
+}
+
+void test_abort_between_samples_and_ping() {
+  FakePorts ports;
+  station::Session session(ports, kTiming);
+  ports.send(station::Command::Ping);
+  TEST_ASSERT_FALSE(session.poll());
+  TEST_ASSERT_FALSE(session.active());  // PING saja tidak masuk mode registrasi
+
+  ports.send(station::Command::Capture);
+  session.poll();
+  ports.fingerUntilMs = ports.now;  // jari diangkat
+  TEST_ASSERT_FALSE(session.poll());
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(station::Prompt::Waiting),
+                        static_cast<int>(ports.lastPrompt));
+  ports.send(station::Command::Abort);
+  TEST_ASSERT_TRUE(session.poll());
+}
+
 }  // namespace
 
 void setUp() {}
@@ -66,5 +180,10 @@ int main() {
   RUN_TEST(test_header_is_little_endian);
   RUN_TEST(test_trailer_covers_status_to_payload);
   RUN_TEST(test_reads_commands);
+  RUN_TEST(test_capture_enters_mode_and_idle_leaves_it);
+  RUN_TEST(test_abort_while_waiting_sends_nothing);
+  RUN_TEST(test_abort_during_download_sends_nothing);
+  RUN_TEST(test_next_sample_needs_the_finger_lifted);
+  RUN_TEST(test_abort_between_samples_and_ping);
   return UNITY_END();
 }

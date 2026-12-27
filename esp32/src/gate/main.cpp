@@ -1,4 +1,5 @@
-// Firmware gerbang: identifikasi sidik jari lewat WiFi.
+// Firmware gerbang: identifikasi sidik jari lewat WiFi, dan registrasi lewat USB
+// bila halaman web admin memintanya.
 
 #include <Arduino.h>
 #include <AudioPlayer.h>
@@ -9,6 +10,7 @@
 #include <R503Sensor.h>
 #include <WifiLink.h>
 
+#include "EnrollMode.h"
 #include "GateHardware.h"
 #include "RemoteAccess.h"
 #include "app_settings.h"
@@ -50,6 +52,11 @@ GateController gate(hardware, {settings::kFingerPollMs, settings::kSensorRetryMs
 
 RemoteAccess remote(REMOTE_PASSWORD, {sensor, lcd, audio, hardware, gate, wifi});
 
+EnrollMode enrollMode(Serial, sensor, hardware.image(), lcd, audio);
+station::Session enrollment(enrollMode,
+                            {settings::kStationFingerTimeoutMs, settings::kStationPollMs,
+                             settings::kImageSettleDelayMs, settings::kStationIdleMs});
+
 // Untuk uji tahan: heap terendah tidak boleh terus turun.
 void reportHeap() {
   static uint32_t lastReportMs = 0;
@@ -64,7 +71,9 @@ void reportHeap() {
 }  // namespace
 
 void setup() {
-  Serial.begin(settings::kSerialBaud);
+  // Kecepatan stasiun registrasi, karena port ini juga dipakai halaman web.
+  Serial.setTxBufferSize(2048);
+  Serial.begin(settings::kStationBaud);
 
   lcd.begin(pins::kLcdSda, pins::kLcdScl);
   hardware.show(GateEvent::Booting, "", false);
@@ -88,6 +97,16 @@ void setup() {
 
 void loop() {
   wifi.keepAlive();
+
+  // Selama registrasi, pemindaian dan konsol WiFi berhenti.
+  if (enrollment.poll()) {
+    gate.redraw();
+  }
+  if (enrollment.active()) {
+    delay(1);
+    return;
+  }
+
   remote.poll();
   gate.tick();
   reportHeap();

@@ -5,13 +5,15 @@
 // Semua baud rate dan batas waktu ada di sini. Satuan waktu: milidetik.
 namespace settings {
 
-// Serial Monitor (gerbang dan hwtest)
+// Serial Monitor hwtest
 constexpr uint32_t kSerialBaud = 115200;
 
-// Stasiun registrasi: harus sama dengan di program komputer.
+// Stasiun registrasi dan gerbang: harus sama dengan di program komputer.
 constexpr uint32_t kStationBaud = 460800;
 constexpr uint32_t kStationFingerTimeoutMs = 15000;
 constexpr uint32_t kStationPollMs = 100;
+// Tanpa perintah selama ini setelah sebuah capture, gerbang kembali memindai.
+constexpr uint32_t kStationIdleMs = 10000;
 
 // Sensor R503.
 // 57600 adalah bawaan pabrik. Ganti ke 115200 untuk memangkas waktu kirim gambar

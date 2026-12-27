@@ -4,8 +4,8 @@ Satu proyek PlatformIO untuk ESP32-WROOM-32D dengan tiga firmware:
 
 | Env | Untuk | Isi |
 | --- | --- | --- |
-| `gate` (bawaan) | gerbang | scan jari, kirim ke backend limen lewat WiFi, tampilkan di LCD dan suara |
-| `station` | meja admin | menunggu perintah lewat USB, kirim gambar sidik jari ke komputer |
+| `gate` (bawaan) | gerbang | scan jari, kirim ke backend limen lewat WiFi, tampilkan di LCD dan suara; juga melayani registrasi lewat USB |
+| `station` | meja admin (opsional) | hanya registrasi lewat USB, tanpa WiFi, layar, dan suara |
 | `hwtest` | perakitan | uji LCD, suara, dan sensor satu per satu |
 
 ESP32 tidak mencocokkan sidik jari dan tidak menyimpan gambar. Pencocokan dilakukan layanan .NET.
@@ -58,9 +58,9 @@ Arduino-ESP32 ini tidak mengaktifkan pemeriksaan waktu, jadi alat tidak butuh NT
 
 ```sh
 pio run -e hwtest -t upload      # 1. uji hardware
-pio run -e station -t upload     # 2. stasiun registrasi
+pio run -e station -t upload     # 2. stasiun registrasi (opsional)
 pio run -t upload                # 3. gerbang
-pio device monitor -e gate       # Serial Monitor (hwtest: -e hwtest)
+pio device monitor -e gate       # Serial Monitor, 460800 baud (hwtest: -e hwtest)
 pio test -e native               # uji logika di komputer (butuh g++)
 ```
 
@@ -109,7 +109,20 @@ pakai di jaringan yang dipercaya. Pesan saat boot dan pesan crash hanya keluar l
 Opsi yang dipakai adalah identifikasi saja: gerbang tidak mencatat absensi. LCD dan DFPlayer boleh
 tidak terpasang. LCD yang dicabut lalu dipasang lagi baru aktif setelah ESP32 di-restart.
 
-## Stasiun registrasi
+## Registrasi lewat web
+
+Gerbang dan firmware `station` sama-sama bisa dipakai. Colokkan ESP32 ke komputer admin dengan USB,
+tutup Serial Monitor, lalu di halaman `/admin/sidik-jari/registrasi` (Chrome atau Edge) klik
+**Hubungkan perangkat** dan **Mulai**. Tidak perlu flash ulang.
+
+Di gerbang, `CAPTURE` pertama menyalakan mode registrasi: pemindaian dan konsol WiFi berhenti, dan
+LCD menampilkan "Mode registrasi" dengan petunjuk. Gerbang kembali memindai saat **Batal** ditekan
+atau 10 detik tanpa perintah.
+
+Siapa pun yang mencolokkan komputer ke USB gerbang bisa meminta gambar sidik jari, jadi tutup port
+USB pada gerbang yang sudah terpasang.
+
+## Protokol stasiun
 
 Serial 460800 baud. Perintah berupa teks diakhiri LF:
 
@@ -117,7 +130,7 @@ Serial 460800 baud. Perintah berupa teks diakhiri LF:
 | --- | --- |
 | `PING` | frame status `00`, tanpa payload |
 | `CAPTURE` | tunggu jari sampai 15 detik, lalu frame berisi gambar 18.432 byte |
-| `ABORT` | membatalkan `CAPTURE`; tidak pernah dibalas, dan capture yang batal tidak mengirim frame |
+| `ABORT` | membatalkan `CAPTURE` atau mengakhiri mode registrasi; tidak pernah dibalas, dan capture yang batal tidak mengirim frame |
 
 Frame balasan:
 
@@ -131,11 +144,11 @@ CRC32 sama dengan zlib dan menghitung STATUS sampai akhir PAYLOAD. Status: `00` 
 Program komputer harus:
 
 - mengirim `PING` sampai dijawab, karena membuka port bisa me-reset ESP32;
-- mengabaikan semua byte sebelum `A5 5A` (teks boot);
+- mengabaikan semua byte sebelum `A5 5A` (teks boot dan log gerbang);
 - mengabaikan frame `00` tanpa payload saat menunggu balasan `CAPTURE` (sisa balasan `PING`);
 - meminta jari diangkat di antara dua sampel. Stasiun menunggu jari diangkat sebelum `CAPTURE` berikutnya.
 
-Sebelum halaman web admin siap, pakai `tools/station_client.py`:
+Tanpa halaman web, pakai `tools/station_client.py`:
 
 ```sh
 pip install pyserial
@@ -161,7 +174,8 @@ sensor tersebut sampai nilainya dikembalikan ke `57600` dan di-flash sekali.
 | `lib/IdentifyResult` | membaca balasan server |
 | `lib/GateNetwork` | WiFi dan HTTP/HTTPS |
 | `lib/Peripherals` | LCD dan DFPlayer |
-| `lib/StationProtocol` | frame dan perintah stasiun |
+| `lib/StationProtocol` | frame, perintah, dan alur registrasi (tanpa Arduino, bisa diuji) |
+| `lib/StationSerial` | menyambungkan alur registrasi ke USB dan sensor |
 | `lib/Log` | log Serial dan konsol WiFi, dimatikan di stasiun |
 | `lib/ConsoleSession`, `lib/RemoteConsole` | konsol WiFi |
 | `lib/HardwareTest` | uji hardware, dipakai `hwtest` dan konsol WiFi |
