@@ -29,7 +29,7 @@ IMAGE_SIZE = 18432
 BAUD = 460800
 STATUS_TEXT = {
     0x00: "sukses",
-    0x01: "tidak ada jari sampai batas waktu, atau dibatalkan",
+    0x01: "tidak ada jari sampai batas waktu",
     0x02: "sensor gagal membaca atau mengirim gambar",
     0x03: "perintah tidak dikenal",
 }

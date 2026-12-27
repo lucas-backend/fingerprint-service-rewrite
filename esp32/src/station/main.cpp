@@ -44,12 +44,14 @@ bool abortRequested() {
   return false;
 }
 
-station::Status waitForFinger() {
+// Status::Ok berarti jari siap dibaca; NoFinger berarti waktu tunggu habis.
+station::Status waitForFinger(bool &aborted) {
   const uint32_t startMs = millis();
   uint8_t noResponse = 0;
 
   while (millis() - startMs < settings::kStationFingerTimeoutMs) {
     if (abortRequested()) {
+      aborted = true;
       return station::Status::NoFinger;
     }
     const SensorStatus status = sensor.captureFinger();
@@ -67,12 +69,21 @@ station::Status waitForFinger() {
 }
 
 void capture() {
-  station::Status status = waitForFinger();
+  bool aborted = false;
+  station::Status status = waitForFinger(aborted);
   if (status == station::Status::Ok) {
     delay(settings::kImageSettleDelayMs);
     if (sensor.downloadImage(image) != SensorStatus::Ok) {
       status = station::Status::SensorFailed;
     }
+  }
+
+  // Capture yang dibatalkan tidak dibalas sama sekali, juga bila ABORT datang
+  // saat gambar sedang dibaca. Kalau dibalas, komputer bisa menganggapnya
+  // jawaban untuk capture berikutnya (milik user lain).
+  if (aborted || abortRequested()) {
+    mustLiftFinger = true;
+    return;
   }
 
   if (status != station::Status::Ok) {
@@ -86,7 +97,6 @@ void capture() {
 void handle(station::Command command) {
   switch (command) {
     case station::Command::Ping:
-    case station::Command::Abort:  // tidak ada capture yang berjalan
       sendFrame(station::Status::Ok);
       break;
     case station::Command::Capture:
@@ -95,6 +105,7 @@ void handle(station::Command command) {
     case station::Command::Unknown:
       sendFrame(station::Status::UnknownCommand);
       break;
+    case station::Command::Abort:  // tidak ada capture yang berjalan
     case station::Command::None:
       break;
   }

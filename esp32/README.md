@@ -117,7 +117,7 @@ Serial 460800 baud. Perintah berupa teks diakhiri LF:
 | --- | --- |
 | `PING` | frame status `00`, tanpa payload |
 | `CAPTURE` | tunggu jari sampai 15 detik, lalu frame berisi gambar 18.432 byte |
-| `ABORT` | membatalkan `CAPTURE` (status `01`); bila tidak ada capture, status `00` |
+| `ABORT` | membatalkan `CAPTURE`; tidak pernah dibalas, dan capture yang batal tidak mengirim frame |
 
 Frame balasan:
 
@@ -126,7 +126,7 @@ A5 5A | STATUS (1) | LEN (2, little-endian) | PAYLOAD | CRC32 (4, little-endian)
 ```
 
 CRC32 sama dengan zlib dan menghitung STATUS sampai akhir PAYLOAD. Status: `00` sukses,
-`01` tidak ada jari, `02` sensor gagal, `03` perintah tidak dikenal. Frame galat panjangnya 9 byte.
+`01` tidak ada jari sampai waktu habis, `02` sensor gagal, `03` perintah tidak dikenal. Frame galat panjangnya 9 byte.
 
 Program komputer harus:
 
