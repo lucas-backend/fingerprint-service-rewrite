@@ -78,37 +78,30 @@ sama, misalnya beberapa jari atau beberapa capture berkualitas baik.
 ### Prasyarat
 
 - .NET SDK 8.
-- Repo [limen](https://github.com/emot1con/limen) di folder `limen-backend` di
-  sebelah repo ini, dengan `.env` terisi dan migrasi sudah dijalankan.
+- Backend [limen](https://github.com/emot1con/limen) dengan migrasi database
+  sudah dijalankan.
 - PostgreSQL dan Redis yang dipakai limen.
 - Sensor R503 dan ESP32 hanya diperlukan bila capture dilakukan melalui
   perangkat fisik; client lain dapat mengirim binary capture yang sama.
-
-```text
-folder-kerja/
-├── limen-backend/                .env ada di sini
-└── fingerprint-service-rewrite/
-```
 
 ### Service .NET
 
 ```powershell
 cd server/dotnet
+Copy-Item .env.example .env   # cukup sekali
 dotnet run
 ```
 
-Service berjalan di `http://localhost:5001` dan membaca `../../../limen-backend/.env`
-(diatur di `Properties/launchSettings.json`). Database, user, dan password sama
-persis dengan limen.
+Service berjalan di `http://localhost:5001`. Isi `.env` dengan nilai yang sama
+dengan `.env` backend limen.
 
-| Variabel di `.env` limen | Fungsi |
+| Variabel | Fungsi |
 |---|---|
 | `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_SSLMODE` | Koneksi database. |
 | `FINGERPRINT_API_KEY` | Bila diisi, request `/api/*` wajib mengirim `X-Api-Key`. limen mengirimnya otomatis. |
 
-Bila `.env` ada di tempat lain, set `LIMEN_ENV_FILE` lalu jalankan
-`dotnet run --no-launch-profile --urls http://localhost:5001`.
-`ConnectionStrings__Postgres` menimpa `POSTGRES_*`.
+Environment variable asli menimpa `.env`, dan `ConnectionStrings__Postgres`
+menimpa `POSTGRES_*`.
 
 Swagger tersedia pada environment `Development` di
 `http://localhost:5001/swagger`.
@@ -128,8 +121,8 @@ cd server
 docker compose up -d --build
 ```
 
-Compose membaca `../../limen-backend/.env` dan memakai `host.docker.internal` sebagai
-host PostgreSQL. Ubah dengan `LIMEN_ENV_FILE` atau `FINGERPRINT_POSTGRES_HOST`.
+Compose membaca `dotnet/.env` dan memakai `host.docker.internal` sebagai host
+PostgreSQL. Ubah host dengan `FINGERPRINT_POSTGRES_HOST`.
 
 ## Kontrak API fingerprint (.NET)
 

@@ -16,8 +16,7 @@
       "launchUrl": "swagger",
       "applicationUrl": "http://localhost:5001",
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development",
-        "LIMEN_ENV_FILE": "../../../limen-backend/.env"
+        "ASPNETCORE_ENVIRONMENT": "Development"
       }
     },
     "https": {

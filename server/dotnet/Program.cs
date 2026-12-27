@@ -14,8 +14,8 @@ using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Database and API key settings shared with the limen backend.
-LimenEnvFile.Add(builder.Configuration);
+// Database and API key settings, same names as the limen backend.
+EnvFile.Add(builder.Configuration, builder.Environment);
 
 // ---------------------------------------------------------
 // Configuration

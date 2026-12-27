@@ -39,11 +39,10 @@ seperti nama, email, atau employee code tidak diproses atau dikembalikan.
 
 ## Konfigurasi
 
-Service memakai variabel yang sama dengan limen: `POSTGRES_HOST`, `POSTGRES_PORT`,
-`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_SSLMODE`, dan
-`FINGERPRINT_API_KEY`. Bila `LIMEN_ENV_FILE` menunjuk ke `.env` limen, nilainya
-dibaca dari sana; environment variable asli tetap menang. Pengaturan lain ada di
-[appsettings.json](./appsettings.json).
+Salin [.env.example](./.env.example) menjadi `.env`. Nama variabelnya sama dengan
+limen (`POSTGRES_*` dan `FINGERPRINT_API_KEY`), dan nilainya harus sama supaya
+keduanya memakai satu database. Environment variable asli menimpa `.env`.
+Pengaturan lain ada di [appsettings.json](./appsettings.json).
 
 | Key | Default | Keterangan |
 |---|---:|---|
@@ -60,9 +59,8 @@ dibaca dari sana; environment variable asli tetap menang. Pengaturan lain ada di
 
 ## Menjalankan lokal
 
-Letakkan repo limen di folder `limen-backend` di sebelah repo ini, lalu:
-
 ```powershell
+Copy-Item .env.example .env   # cukup sekali
 dotnet run
 ```
 
@@ -77,7 +75,7 @@ Dari folder `server`:
 docker compose up -d --build
 ```
 
-Compose membaca `../../limen-backend/.env`. Container listen pada port 8080, diteruskan
+Compose membaca `dotnet/.env`. Container listen pada port 8080, diteruskan
 ke port host `5001`, dan memakai user non-root.
 
 ## Endpoint utama

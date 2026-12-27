@@ -3,24 +3,23 @@ using Microsoft.Extensions.Configuration.Memory;
 namespace FingerprintService.Configuration;
 
 /// <summary>
-/// Reads the limen backend's .env file (KEY=VALUE lines) when LIMEN_ENV_FILE is
-/// set. It is added as the lowest priority source, so real environment variables
-/// always win.
+/// Reads the .env file (KEY=VALUE lines) in the service folder. It is added as
+/// the lowest priority source, so real environment variables always win.
+/// Docker passes the same file through docker compose instead.
 /// </summary>
-public static class LimenEnvFile
+public static class EnvFile
 {
-    public static void Add(ConfigurationManager configuration)
+    public static void Add(ConfigurationManager configuration, IHostEnvironment environment)
     {
-        string? path = configuration["LIMEN_ENV_FILE"];
-
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return;
-        }
+        string path = Path.Combine(environment.ContentRootPath, ".env");
 
         if (!File.Exists(path))
         {
-            Console.WriteLine($"LIMEN_ENV_FILE tidak ditemukan: {Path.GetFullPath(path)}");
+            if (environment.IsDevelopment())
+            {
+                Console.WriteLine($".env tidak ditemukan: {path} (salin dari .env.example)");
+            }
+
             return;
         }
 
