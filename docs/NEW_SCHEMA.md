@@ -388,7 +388,7 @@ CREATE INDEX ON "passing_grades" ("university", "major", "year");
 
 ## Integrasi fingerprint
 
-Layanan .NET dan Express menggunakan database PostgreSQL yang sama. Tabel
+Layanan .NET dan backend limen menggunakan database PostgreSQL yang sama. Tabel
 fingerprint menjadi ekstensi dari skema ini dan menghubungkan setiap template
 ke akun pada tabel `users`, bukan menyimpan identitas pengguna terpisah:
 

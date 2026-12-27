@@ -12,6 +12,10 @@ Firmware ESP32 untuk membaca image sidik jari dari sensor **R503** melalui UART,
 > | `lib/LegacyControl` | mode enroll, menu serial, WebSocket (sementara) |
 > | `include/board_pins.h`, `include/app_settings.h` | pin, baud rate, batas waktu |
 >
+> **Server:** Express sudah dihapus. Identifikasi lewat backend limen
+> (`/api/v1/fingerprint/identify`), enroll sementara langsung ke service .NET;
+> lihat `include/config.example.h`. Alamat port `3000` di bawah sudah tidak berlaku.
+>
 > Build: `pio run`. Flash: `pio run -t upload`. Uji protokol di komputer: `pio test -e native`.
 
 ---

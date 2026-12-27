@@ -18,10 +18,8 @@ seperti nama, email, atau employee code tidak diproses atau dikembalikan.
 ## Prasyarat
 
 - .NET SDK 8.
-- PostgreSQL yang memiliki database `limen_db`.
-- Schema database pada [../express/database/schema.sql](../express/database/schema.sql)
-  sudah diterapkan. Role/grant dapat memakai
-  [../express/database/grants.sql](../express/database/grants.sql).
+- PostgreSQL milik backend [limen](https://github.com/emot1con/limen), dengan
+  migrasinya sudah dijalankan.
 - `externalUserId` harus berupa UUID yang sudah ada pada tabel `users`.
 
 ## Struktur direktori
@@ -41,21 +39,15 @@ seperti nama, email, atau employee code tidak diproses atau dikembalikan.
 
 ## Konfigurasi
 
-Konfigurasi lokal tersedia di [appsettings.json](./appsettings.json).
-Untuk production, gunakan environment variable atau secret manager, bukan
-menyimpan password di file.
-
-Contoh environment variable PowerShell:
-
-```powershell
-$env:ConnectionStrings__Postgres="Host=localhost;Port=5432;Database=limen_db;Username=limen_user;Password=<secret>;Timeout=5;Command Timeout=5;Maximum Pool Size=20"
-$env:ASPNETCORE_ENVIRONMENT="Development"
-$env:ApiKey__Value="<shared-api-key>" # opsional
-```
+Service memakai variabel yang sama dengan limen: `POSTGRES_HOST`, `POSTGRES_PORT`,
+`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_SSLMODE`, dan
+`FINGERPRINT_API_KEY`. Bila `LIMEN_ENV_FILE` menunjuk ke `.env` limen, nilainya
+dibaca dari sana; environment variable asli tetap menang. Pengaturan lain ada di
+[appsettings.json](./appsettings.json).
 
 | Key | Default | Keterangan |
 |---|---:|---|
-| `ConnectionStrings__Postgres` | - | Connection string PostgreSQL, wajib saat endpoint database digunakan. |
+| `ConnectionStrings__Postgres` | - | Opsional; menimpa `POSTGRES_*`. |
 | `Fingerprint:Dpi` | `508` | DPI sensor untuk SourceAFIS. Harus sesuai karakteristik sensor. |
 | `Fingerprint:MatchThreshold` | `40` | Batas score agar dianggap cocok; kalibrasikan dengan data nyata sebelum production. |
 | `Fingerprint:MaxTemplatesPerSubject` | `3` | Template maksimum per user; template tertua dihapus saat melebihi limit. |
@@ -64,32 +56,29 @@ $env:ApiKey__Value="<shared-api-key>" # opsional
 | `Server:MaxRequestBodySizeBytes` | `65536` | Limit body HTTP global. |
 | `Cors:AllowedOrigins` | `[]` | Origin CORS eksplisit; kosong berarti middleware CORS tidak didaftarkan. |
 | `ApiKey:Value` | kosong | Jika diisi, semua `/api/*` harus mengirim `X-Api-Key`. Endpoint health dikecualikan. |
-| `Urls` | `http://0.0.0.0:8080` | URL binding default; saat development gunakan `dotnet run --urls http://localhost:5001`. |
+| `ASPNETCORE_URLS` | launch profile / Docker | Alamat binding; lokal `http://localhost:5001`. |
 
 ## Menjalankan lokal
 
+Letakkan repo `limen` di sebelah repo ini, lalu:
+
 ```powershell
-dotnet restore
-dotnet run --urls http://localhost:5001
+dotnet run
 ```
 
-Swagger hanya tersedia pada environment `Development` di
-`http://localhost:5001/swagger`.
+Service berjalan di `http://localhost:5001`. Swagger hanya tersedia pada
+environment `Development` di `http://localhost:5001/swagger`.
 
 ## Menjalankan dengan Docker
 
-Build dan jalankan dari direktori ini:
+Dari folder `server`:
 
 ```powershell
-docker build -t fingerprint-service .
-docker run --rm -p 5001:8080 `
-  -e ConnectionStrings__Postgres="Host=host.docker.internal;Port=5432;Database=limen_db;Username=limen_user;Password=<secret>" `
-  fingerprint-service
+docker compose up -d --build
 ```
 
-Container listen pada port 8080 dan memakai user non-root. Port `5001` hanya
-port host; antar-container gunakan `http://fingerprint-service:8080`.
-Health check image memanggil `/health/live`.
+Compose membaca `../../limen/.env`. Container listen pada port 8080, diteruskan
+ke port host `5001`, dan memakai user non-root.
 
 ## Endpoint utama
 

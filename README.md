@@ -8,11 +8,11 @@ HTTP ke backend. Backend memisahkan tanggung jawab menjadi:
   matching dan tidak menyimpan template secara permanen.
 - **Fingerprint service (.NET)**: membuat template, menyimpan template, dan
   melakukan identifikasi terhadap template yang sudah terdaftar.
-- **Express API (opsional)**: gateway aplikasi yang mengelola data user,
-  meneruskan request fingerprint ke service .NET, serta memperkaya hasil
-  identifikasi dengan data aplikasi.
-- **PostgreSQL**: menyimpan data user, subject/template fingerprint, dan audit
-  identification sesuai skema yang digunakan deployment.
+- **Backend limen**: repo terpisah, [emot1con/limen](https://github.com/emot1con/limen).
+  Ia mengelola data user, meneruskan request fingerprint ke service .NET, serta
+  menambahkan nama dan email ke hasil identifikasi.
+- **PostgreSQL**: satu database bersama milik limen. Skema dan migrasinya ada
+  di repo limen (`migrations/`), bukan di repo ini.
 
 README ini berfokus pada cara menggunakan API dan mengintegrasikannya dengan
 sistem lain, khususnya sistem absensi. Detail implementasi decoding dan
@@ -21,8 +21,8 @@ komponen untuk detail operasional:
 
 - [ESP32 firmware](./esp32/README.md)
 - [Fingerprint service .NET](./server/dotnet/README.md)
-- [Express API](./server/express/README.md)
-- [Schema aplikasi](./server/express/database/schema.sql)
+- [Backend limen](https://github.com/emot1con/limen)
+- [Migrasi database (limen)](https://github.com/emot1con/limen/tree/main/migrations)
 - [Schema domain yang direncanakan](./docs/NEW_SCHEMA.md)
 
 ## Alur sistem
@@ -36,7 +36,7 @@ Sensor R503
 ESP32 atau client lain
     │ POST application/octet-stream
     ▼
-Express API (opsional)
+Backend limen
     │ proxy
     ▼
 Fingerprint service .NET
@@ -48,10 +48,8 @@ Sistem aplikasi/absensi
 PostgreSQL aplikasi
 ```
 
-Client dapat melewati Express dan memanggil service .NET secara langsung.
-Pilihan ini cocok untuk service absensi yang sudah memiliki backend sendiri.
-Jika memakai Express, gunakan endpoint gateway `/api/fingerprint/*`; jika
-langsung ke .NET, gunakan endpoint `/api/v1/fingerprints/*`.
+Aplikasi memakai endpoint gateway limen `/api/v1/fingerprint/*`. Service .NET
+(`/api/v1/fingerprints/*`) hanya untuk dipanggil backend, bukan dibuka ke publik.
 
 Hasil identifikasi tidak mengembalikan nama, email, NIS/NIP, atau data profil
 lain. Nilai `externalUserId` adalah UUID `users.id` milik aplikasi. Aplikasi
@@ -79,62 +77,59 @@ sama, misalnya beberapa jari atau beberapa capture berkualitas baik.
 
 ### Prasyarat
 
-- .NET SDK 8 untuk service fingerprint.
-- Node.js 20 atau lebih baru untuk Express API.
-- PostgreSQL yang sudah diisi dengan schema yang sesuai.
+- .NET SDK 8.
+- Repo [limen](https://github.com/emot1con/limen) di sebelah repo ini, dengan
+  `.env` terisi dan migrasi sudah dijalankan.
+- PostgreSQL dan Redis yang dipakai limen.
 - Sensor R503 dan ESP32 hanya diperlukan bila capture dilakukan melalui
   perangkat fisik; client lain dapat mengirim binary capture yang sama.
+
+```text
+folder-kerja/
+├── limen/                        .env ada di sini
+└── fingerprint-service-rewrite/
+```
 
 ### Service .NET
 
 ```powershell
 cd server/dotnet
-dotnet restore
-dotnet run --urls http://localhost:5001
+dotnet run
 ```
 
-Konfigurasi penting:
+Service berjalan di `http://localhost:5001` dan membaca `../../../limen/.env`
+(diatur di `Properties/launchSettings.json`). Database, user, dan password sama
+persis dengan limen.
 
-| Environment variable | Fungsi |
+| Variabel di `.env` limen | Fungsi |
 |---|---|
-| `ConnectionStrings__Postgres` | Connection string PostgreSQL. |
-| `ApiKey__Value` | API key opsional untuk request `/api/*`. |
-| `Fingerprint__MatchThreshold` | Ambang score matching; kalibrasikan sebelum production. |
-| `Fingerprint__MaxTemplatesPerSubject` | Batas template per user, default `3`. |
-| `Server__MaxRequestBodySizeBytes` | Batas ukuran body HTTP. |
-| `Cors__AllowedOrigins__0` | Origin CORS bila client browser memanggil service langsung. |
+| `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_SSLMODE` | Koneksi database. |
+| `FINGERPRINT_API_KEY` | Bila diisi, request `/api/*` wajib mengirim `X-Api-Key`. limen mengirimnya otomatis. |
 
-Swagger hanya tersedia pada environment `Development` di
-`http://localhost:5001/swagger`. Contoh Docker dan konfigurasi lengkap ada di
-[server/dotnet/README.md](./server/dotnet/README.md).
+Bila `.env` ada di tempat lain, set `LIMEN_ENV_FILE` lalu jalankan
+`dotnet run --no-launch-profile --urls http://localhost:5001`.
+`ConnectionStrings__Postgres` menimpa `POSTGRES_*`.
 
-### Express API sebagai gateway
+Swagger tersedia pada environment `Development` di
+`http://localhost:5001/swagger`.
 
-```powershell
-cd server/express
-npm ci
-Copy-Item .env.example .env
-npm start
-```
+### Backend limen
 
-Setidaknya isi `FINGERPRINT_SERVICE_URL`, konfigurasi PostgreSQL (`DB_*`), dan
-`FINGERPRINT_API_KEY` bila service .NET memakai API key. Express tersedia pada
-`http://localhost:3000`. Endpoint health:
+Ikuti README limen. Di `.env`-nya, `FINGERPRINT_SERVICE_URL=http://localhost:5001`.
+Bila limen berjalan di Docker dan service ini di host, pakai
+`http://host.docker.internal:5001`.
 
-```http
-GET /health
-```
+### Docker Compose
 
-Docker Compose dari direktori `server` menjalankan kedua service sekaligus:
+Menjalankan service .NET saja:
 
 ```powershell
 cd server
-docker compose up --build
+docker compose up -d --build
 ```
 
-Di dalam Compose, Express menggunakan
-`http://fingerprint-service:8080` untuk komunikasi internal; dari host,
-fingerprint service tersedia di port `5001` dan Express di port `3000`.
+Compose membaca `../../limen/.env` dan memakai `host.docker.internal` sebagai
+host PostgreSQL. Ubah dengan `LIMEN_ENV_FILE` atau `FINGERPRINT_POSTGRES_HOST`.
 
 ## Kontrak API fingerprint (.NET)
 
@@ -262,27 +257,18 @@ memakai endpoint versioned.
 | `POST /fingerprint/template` | Membuat template Base64 dari capture R503. |
 | `POST /fingerprint/match-test` | Pengujian pencocokan dua template Base64. |
 
-### Endpoint gateway Express
+### Endpoint gateway limen
 
-Jika aplikasi memilih Express sebagai gateway, path-nya berbeda dari service
-.NET tetapi payload fingerprint diteruskan hampir apa adanya:
+| Method dan path | Akses | Kegunaan |
+|---|---|---|
+| `POST /api/v1/fingerprint/identify` | tanpa login | Identifikasi, ditambah `fullName`/`email`. |
+| `POST /api/v1/fingerprint/enroll/raw?externalUserId=<uuid>` | admin + CSRF | Enrollment capture mentah. |
+| `POST /api/v1/fingerprint/enroll` | admin + CSRF | Enrollment template Base64. |
+| `GET /api/v1/fingerprint/latest` | admin | Hasil identifikasi terakhir. |
+| `GET /api/v1/fingerprint/stream` | admin | SSE hasil identifikasi baru. |
 
-| Method dan path | Kegunaan |
-|---|---|
-| `POST /api/fingerprint/enroll` | Proxy enrollment JSON ke .NET. |
-| `POST /api/fingerprint/enroll/raw?externalUserId=<uuid>` | Proxy enrollment capture mentah. |
-| `POST /api/fingerprint/identify` | Proxy identification dan memperkaya hasil dengan `fullName`/`email` bila user ditemukan. |
-| `GET /api/fingerprint/latest` | Hasil identification terakhir; fallback ke database setelah restart. |
-| `GET /api/fingerprint/stream` | SSE untuk menerima hasil identification baru tanpa polling. |
-| `POST /api/users` | Membuat user aplikasi. |
-| `GET /api/users` | Daftar user tanpa password hash. |
-| `GET /api/users/:id` | Mengambil satu user berdasarkan UUID. |
-
-Semua route `/api/*` pada Express dapat dilindungi `API_KEY` atau
-`EXPRESS_API_KEY`. Key tersebut berbeda dari `FINGERPRINT_API_KEY`, yang
-digunakan Express saat memanggil service .NET. `GET /health` tidak memerlukan
-API key. Detail konfigurasi gateway ada di
-[server/express/README.md](./server/express/README.md).
+Response limen dibungkus `{ "data": ..., "meta": ... }`. User dikelola lewat
+`/api/v1/users`.
 
 ### Health dan readiness
 
@@ -315,9 +301,9 @@ data biometrik sensitif. Hindari menulis payload biometrik ke log atau
 menyimpannya di sistem absensi kecuali ada kebutuhan dan kebijakan retensi
 yang jelas.
 
-## Integrasi tanpa Express: contoh Go
+## Integrasi langsung ke .NET: contoh Go
 
-Express bukan persyaratan. Sistem Go dapat memanggil service .NET langsung
+Backend Go dapat memanggil service .NET langsung
 dengan HTTP. Tanggung jawab client Go adalah:
 
 1. mengambil atau menerima capture binary dari perangkat;

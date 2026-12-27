@@ -21,7 +21,8 @@ public sealed class ApiKeyMiddleware
 
     public async Task InvokeAsync(HttpContext context)
     {
-        string? requiredKey = _config["ApiKey:Value"] ?? _config["ApiKey"];
+        // FINGERPRINT_API_KEY is the variable limen uses to send this key.
+        string? requiredKey = _config["ApiKey:Value"] ?? _config["ApiKey"] ?? _config["FINGERPRINT_API_KEY"];
         if (string.IsNullOrWhiteSpace(requiredKey))
         {
             await _next(context);
