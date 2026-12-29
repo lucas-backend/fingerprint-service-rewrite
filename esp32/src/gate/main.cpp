@@ -1,5 +1,5 @@
 // Firmware gerbang: ambil gambar sidik jari dari R503, kirim ke server,
-// lalu putar suara hasil berdasarkan balasan server.
+// lalu tampilkan hasil di LCD dan putar suara berdasarkan balasan server.
 //
 // Urutan suara yang dijaga di sini:
 //   1. Saat perangkat siap, "tempel jari" (/mp3/0005.mp3) diputar sekali.
@@ -10,6 +10,7 @@
 //      dibaca (lihat GateResult untuk pemetaan file suaranya).
 
 #include <Arduino.h>
+#include <GateDisplay.h>
 #include <GateResult.h>
 #include <IdentifyClient.h>
 #include <Log.h>
@@ -47,6 +48,12 @@ FingerprintImage image;
 HardwareSerial audioUart(1);
 VoicePrompt voice(audioUart);
 
+// LCD I2C 16x2 di GPIO21/22. Tulisannya mengikuti tahap alat:
+// menyiapkan alat -> menghubungkan WiFi -> tempel jari -> memproses
+// -> hasil dari server. Tanpa kode ini LCD akan menampilkan teks
+// terakhir dari firmware sebelumnya selamanya.
+GateDisplay display;
+
 WifiLink wifi;
 IdentifyClient client(SERVER_URL, SERVER_ENROLL_URL);
 
@@ -69,6 +76,8 @@ void announceReadyIfNeeded() {
   }
   LOG_INFO("\nMode aktif: %s. Tempelkan jari...",
            deviceMode.isEnrolling() ? "ENROLLMENT" : "IDENTIFICATION");
+  display.show("Tempel jari",
+               deviceMode.isEnrolling() ? "Registrasi" : "Siap absen");
   voice.playTrack(static_cast<uint16_t>(VoiceTrack::PlaceFinger));
   promptAnnounced = true;
 }
@@ -88,6 +97,7 @@ void sendImage() {
                 : decideIdentifySound(reply.httpCode, reply.body.c_str());
   LOG_INFO("Keputusan suara: %s (%s)", toString(decision.track),
            decision.reason);
+  display.show(decision.displayLine1, decision.displayLine2);
   if (decision.track != VoiceTrack::None) {
     voice.playTrack(static_cast<uint16_t>(decision.track));
   }
@@ -111,7 +121,9 @@ void scanFinger() {
 
   // Jari sudah menempel: hentikan suara apa pun yang sedang berjalan
   // dan diam sampai balasan server diterima di sendImage().
+  // LCD boleh berubah sekarang; yang ditunda hanya suaranya.
   voice.stop();
+  display.show("Memproses...", "Mohon tunggu");
   promptAnnounced = false;
   delay(settings::kImageSettleDelayMs);
 
@@ -119,6 +131,7 @@ void scanFinger() {
   if (downloaded != SensorStatus::Ok) {
     LOG_ERROR("UpImage gagal: %s (%u byte). Gambar tidak dikirim.", toString(downloaded),
               static_cast<unsigned>(image.size));
+    display.show("Coba lagi", "Tempel ulang jari");
   } else {
     sendImage();
   }
@@ -131,9 +144,14 @@ void setup() {
   Serial.begin(settings::kSerialBaud);
   Serial.setTimeout(settings::kSerialTimeoutMs);
 
+  // LCD dinyalakan paling dulu supaya tahap booting terlihat di layar,
+  // bukan tertinggal di tulisan firmware sebelumnya.
+  display.begin(pins::kLcdSda, pins::kLcdScl);
+  display.show("Menyiapkan alat", "Mohon tunggu...");
   sensor.begin(settings::kR503Baud, pins::kR503Rx, pins::kR503Tx);
   voice.begin(settings::kAudioBaud, pins::kAudioRx, pins::kAudioTx,
               settings::kAudioVolume);
+  display.show("Menghubungkan", "WiFi...");
   wifi.begin(WIFI_SSID, WIFI_PASSWORD);
   webSocket.begin();
   serialMenu.printHelp();

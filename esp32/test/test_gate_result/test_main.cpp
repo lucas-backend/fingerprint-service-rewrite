@@ -1,4 +1,4 @@
-// Uji keputusan suara dari respon server di komputer: pio test -e native
+// Uji keputusan suara dan LCD dari respon server: pio test -e native
 
 #include <GateResult.h>
 #include <stdio.h>
@@ -22,7 +22,49 @@ const char *kRecorded =
     "\"reason\":null}},\"meta\":{\"requestId\":\"req-1\"}}";
 
 void test_recorded_check_in_plays_welcome() {
-  assertTrack(VoiceTrack::Welcome, decideIdentifySound(200, kRecorded));
+  const GateDecision decision = decideIdentifySound(200, kRecorded);
+  assertTrack(VoiceTrack::Welcome, decision);
+  TEST_ASSERT_EQUAL_STRING("Siswa Contoh", decision.displayLine1);
+  TEST_ASSERT_EQUAL_STRING("Hadir", decision.displayLine2);
+}
+
+void test_late_check_in_shows_late_minutes_on_lcd() {
+  const char *body =
+      "{\"data\":{\"success\":true,\"matched\":true,"
+      "\"fullName\":\"Siswa Terlambat Sekali\",\"attendance\":{"
+      "\"recorded\":true,\"duplicate\":false,\"status\":\"terlambat\","
+      "\"lateMinutes\":20,\"reason\":null}}}";
+  const GateDecision decision = decideIdentifySound(200, body);
+  assertTrack(VoiceTrack::Welcome, decision);
+  // Nama dipotong menjadi 16 karakter LCD.
+  TEST_ASSERT_EQUAL_STRING("Siswa Terlambat ", decision.displayLine1);
+  TEST_ASSERT_EQUAL_STRING("Terlambat 20 mnt", decision.displayLine2);
+}
+
+void test_unknown_and_duplicate_lcd_text() {
+  const GateDecision unknown = decideIdentifySound(
+      200, "{\"data\":{\"matched\":false,\"attendance\":null}}");
+  TEST_ASSERT_EQUAL_STRING("Tidak dikenal", unknown.displayLine1);
+  TEST_ASSERT_EQUAL_STRING("Coba lagi", unknown.displayLine2);
+
+  const GateDecision duplicate = decideIdentifySound(
+      200,
+      "{\"data\":{\"matched\":true,\"fullName\":\"Siswa Contoh\","
+      "\"attendance\":{\"recorded\":false,\"duplicate\":true,"
+      "\"reason\":\"ALREADY_RECORDED\"}}}");
+  TEST_ASSERT_EQUAL_STRING("Siswa Contoh", duplicate.displayLine1);
+  TEST_ASSERT_EQUAL_STRING("Sudah absen", duplicate.displayLine2);
+}
+
+void test_save_failed_lcd_text() {
+  const GateDecision decision = decideIdentifySound(
+      200,
+      "{\"data\":{\"matched\":true,\"fullName\":\"Siswa Contoh\","
+      "\"attendance\":{\"recorded\":false,\"duplicate\":false,"
+      "\"reason\":\"SAVE_FAILED\"}}}");
+  assertTrack(VoiceTrack::None, decision);
+  TEST_ASSERT_EQUAL_STRING("Gagal tersimpan", decision.displayLine1);
+  TEST_ASSERT_EQUAL_STRING("Coba lagi", decision.displayLine2);
 }
 
 void test_not_matched_plays_unknown_finger() {
@@ -118,6 +160,9 @@ void tearDown() {}
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_recorded_check_in_plays_welcome);
+  RUN_TEST(test_late_check_in_shows_late_minutes_on_lcd);
+  RUN_TEST(test_unknown_and_duplicate_lcd_text);
+  RUN_TEST(test_save_failed_lcd_text);
   RUN_TEST(test_not_matched_plays_unknown_finger);
   RUN_TEST(test_duplicate_plays_already_present);
   RUN_TEST(test_check_out_event_plays_goodbye);

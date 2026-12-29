@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-// Keputusan suara gerbang berdasarkan respon server.
+// Keputusan suara dan tampilan LCD gerbang berdasarkan respon server.
 //
 // File ini tidak bergantung pada Arduino, jadi bisa diuji di komputer.
 // Nomor track adalah nomor file di folder /mp3 pada kartu TF DFPlayer:
@@ -21,6 +21,10 @@ struct GateDecision {
   VoiceTrack track;
   // Alasan keputusan untuk Serial Monitor. Selalu menunjuk ke teks tetap.
   const char *reason;
+  // Dua baris LCD 16x2 untuk hasil ini (maksimal 16 karakter + NUL).
+  // Baris pertama nama siswa bila server mengirimnya.
+  char displayLine1[17];
+  char displayLine2[17];
 };
 
 // Memutuskan suara setelah respon identify dari server diterima.

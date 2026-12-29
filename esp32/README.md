@@ -9,7 +9,8 @@ Firmware ESP32 untuk membaca image sidik jari dari sensor **R503** melalui UART,
 > | `src/gate/main.cpp` | firmware gerbang |
 > | `lib/R503Protocol`, `lib/R503` | protokol paket dan driver sensor |
 > | `lib/GateNetwork` | WiFi dan pengiriman HTTP |
-> | `lib/GateResult` | keputusan suara dari respon server (bisa diuji di komputer) |
+> | `lib/GateResult` | keputusan suara dan LCD dari respon server (bisa diuji di komputer) |
+> | `lib/GateDisplay` | layar LCD I2C 16x2 (alamat dicari otomatis) |
 > | `lib/VoicePrompt` | pemutar suara DFPlayer Mini |
 > | `lib/LegacyControl` | mode enroll, menu serial, WebSocket (sementara) |
 > | `include/board_pins.h`, `include/app_settings.h` | pin, baud rate, batas waktu |
@@ -42,6 +43,31 @@ mencatat absensi (misalnya `AFTER_CUTOFF`, `SAVE_FAILED`) dan kegagalan
 jaringan tidak memutar suara, karena tidak ada file yang cocok; alasannya
 terlihat di Serial Monitor. Volume diatur lewat `kAudioVolume` di
 `include/app_settings.h`.
+
+### Layar LCD
+
+LCD karakter 16x2 dengan backpack I2C PCF8574 di GPIO21 (SDA) dan
+GPIO22 (SCL), lewat level shifter. Alamat I2C dicari otomatis
+(0x27/0x3F dan rentang PCF8574 lainnya), jadi tidak perlu diatur.
+Bila LCD tidak ditemukan, firmware tetap jalan tanpa layar dan
+Serial Monitor mencatatnya.
+
+Tulisan di LCD mengikuti tahap alat, supaya layar tidak tertinggal
+di tulisan firmware sebelumnya:
+
+| Tahap | Baris 1 | Baris 2 |
+| --- | --- | --- |
+| Booting | Menyiapkan alat | Mohon tunggu... |
+| Menyambung WiFi | Menghubungkan | WiFi... |
+| Siap | Tempel jari | Siap absen / Registrasi |
+| Jari menempel, menunggu server | Memproses... | Mohon tunggu |
+| Absen tercatat | Nama siswa | Hadir / Terlambat N mnt |
+| Check_out tercatat | Nama siswa | Sampai jumpa |
+| Sudah absen | Nama siswa | Sudah absen |
+| Tidak dikenal | Tidak dikenal | Coba lagi |
+| Gagal menyimpan / server error | Gagal tersimpan | Coba lagi |
+| Tidak dicatat server | Nama siswa | Tidak dicatat |
+| Registrasi | Registrasi | Berhasil / (gagal: Registrasi gagal, Coba lagi) |
 
 ---
 

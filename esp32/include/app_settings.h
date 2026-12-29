@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
 
 // Semua baud rate dan batas waktu ada di sini. Satuan waktu: milidetik.
@@ -28,6 +29,10 @@ constexpr uint32_t kAudioStartupDelayMs = 1000;
 // Batas anggapan satu file suara selesai bila DFPlayer tidak mengirim
 // pesan selesai. File suara gerbang hanya beberapa detik.
 constexpr uint32_t kAudioMaxPlayMs = 6000;
+
+// Layar LCD I2C 16x2
+constexpr size_t kLcdColumns = 16;
+constexpr uint32_t kLcdI2cClockHz = 100000;
 
 // Jeda antar langkah scan
 constexpr uint32_t kCaptureRetryDelayMs = 2000;
