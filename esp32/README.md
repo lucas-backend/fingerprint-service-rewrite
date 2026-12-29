@@ -9,6 +9,8 @@ Firmware ESP32 untuk membaca image sidik jari dari sensor **R503** melalui UART,
 > | `src/gate/main.cpp` | firmware gerbang |
 > | `lib/R503Protocol`, `lib/R503` | protokol paket dan driver sensor |
 > | `lib/GateNetwork` | WiFi dan pengiriman HTTP |
+> | `lib/GateResult` | keputusan suara dari respon server (bisa diuji di komputer) |
+> | `lib/VoicePrompt` | pemutar suara DFPlayer Mini |
 > | `lib/LegacyControl` | mode enroll, menu serial, WebSocket (sementara) |
 > | `include/board_pins.h`, `include/app_settings.h` | pin, baud rate, batas waktu |
 >
@@ -17,6 +19,29 @@ Firmware ESP32 untuk membaca image sidik jari dari sensor **R503** melalui UART,
 > lihat `include/config.example.h`. Alamat port `3000` di bawah sudah tidak berlaku.
 >
 > Build: `pio run`. Flash: `pio run -t upload`. Uji protokol di komputer: `pio test -e native`.
+
+### Suara DFPlayer
+
+File suara ada di folder `/mp3` pada kartu TF DFPlayer (RX DFPlayer ke
+GPIO26 lewat resistor 1 kOhm, TX DFPlayer ke GPIO25):
+
+| File | Bunyi | Kapan diputar |
+| --- | --- | --- |
+| `/mp3/0001.mp3` | absen berhasil, selamat datang | server: `matched=true`, `attendance.recorded=true` |
+| `/mp3/0002.mp3` | absen berhasil, sampai jumpa | server mengirim check_out (backend belum mengirimnya) |
+| `/mp3/0003.mp3` | gagal, sidik jari tidak dikenal | server: `matched=false` |
+| `/mp3/0004.mp3` | anda sudah absen hari ini | server: `attendance.duplicate=true` / `ALREADY_RECORDED` |
+| `/mp3/0005.mp3` | tempel jari | sekali saat perangkat siap menerima jari |
+| `/mp3/0006.mp3` | registrasi berhasil | server enroll membalas sukses |
+
+Saat siswa menempelkan jari, **tidak ada suara hasil yang langsung
+diputar**. Suara yang sedang berjalan dihentikan, lalu perangkat diam
+selama gambar dikirim dan balasan server ditunggu. Suara hasil hanya
+diputar setelah balasan server diterima dan dibaca. Respon yang tidak
+mencatat absensi (misalnya `AFTER_CUTOFF`, `SAVE_FAILED`) dan kegagalan
+jaringan tidak memutar suara, karena tidak ada file yang cocok; alasannya
+terlihat di Serial Monitor. Volume diatur lewat `kAudioVolume` di
+`include/app_settings.h`.
 
 ---
 

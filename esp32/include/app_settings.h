@@ -21,8 +21,19 @@ constexpr uint32_t kWifiRetryIntervalMs = 10000;
 constexpr uint16_t kHttpTimeoutMs = 15000;
 constexpr uint16_t kWebSocketPort = 81;
 
+// Suara DFPlayer Mini
+constexpr uint32_t kAudioBaud = 9600;
+constexpr uint8_t kAudioVolume = 24;  // 0-30
+constexpr uint32_t kAudioStartupDelayMs = 1000;
+// Batas anggapan satu file suara selesai bila DFPlayer tidak mengirim
+// pesan selesai. File suara gerbang hanya beberapa detik.
+constexpr uint32_t kAudioMaxPlayMs = 6000;
+
 // Jeda antar langkah scan
 constexpr uint32_t kCaptureRetryDelayMs = 2000;
+// Belum ada jari bukan galat: periksa lagi cepat supaya tempelan jari
+// segera terasa, tanpa mengulang suara "tempel jari".
+constexpr uint32_t kNoFingerRetryDelayMs = 200;
 constexpr uint32_t kImageSettleDelayMs = 100;
 constexpr uint32_t kScanCooldownMs = 3000;
 

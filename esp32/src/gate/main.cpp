@@ -1,10 +1,21 @@
-// Firmware gerbang: ambil gambar sidik jari dari R503, kirim ke server.
+// Firmware gerbang: ambil gambar sidik jari dari R503, kirim ke server,
+// lalu putar suara hasil berdasarkan balasan server.
+//
+// Urutan suara yang dijaga di sini:
+//   1. Saat perangkat siap, "tempel jari" (/mp3/0005.mp3) diputar sekali.
+//   2. Begitu jari menempel, tidak ada suara baru. Suara yang sedang
+//      berjalan dihentikan, dan perangkat diam selama gambar dikirim
+//      dan balasan server ditunggu.
+//   3. Suara hasil hanya diputar setelah balasan server diterima dan
+//      dibaca (lihat GateResult untuk pemetaan file suaranya).
 
 #include <Arduino.h>
+#include <GateResult.h>
 #include <IdentifyClient.h>
 #include <Log.h>
 #include <R503Sensor.h>
 #include <SerialMenu.h>
+#include <VoicePrompt.h>
 #include <WebSocketControl.h>
 #include <WifiLink.h>
 
@@ -32,6 +43,10 @@ HardwareSerial r503Uart(2);
 R503Sensor sensor(r503Uart);
 FingerprintImage image;
 
+// UART1 untuk DFPlayer; UART2 dipakai sensor, UART0 Serial Monitor.
+HardwareSerial audioUart(1);
+VoicePrompt voice(audioUart);
+
 WifiLink wifi;
 IdentifyClient client(SERVER_URL, SERVER_ENROLL_URL);
 
@@ -39,24 +54,65 @@ DeviceMode deviceMode;
 SerialMenu serialMenu(deviceMode);
 WebSocketControl webSocket(deviceMode, settings::kWebSocketPort, WEBSOCKET_TOKEN);
 
-void sendImage() {
-  const bool sent = deviceMode.isEnrolling()
-                        ? client.enroll(image, deviceMode.enrollmentUserId())
-                        : client.identify(image);
-  LOG_INFO(">>> Upload ke server %s <<<", sent ? "BERHASIL" : "GAGAL");
-}
+// "Tempel jari" hanya diumumkan sekali untuk satu giliran siap.
+// Diatur ulang setelah satu scan selesai atau mode berganti.
+bool promptAnnounced = false;
+bool lastEnrolling = false;
 
-// Satu putaran: potret jari, pindahkan gambarnya, lalu kirim.
-void scanFinger() {
+void announceReadyIfNeeded() {
+  if (deviceMode.isEnrolling() != lastEnrolling) {
+    lastEnrolling = deviceMode.isEnrolling();
+    promptAnnounced = false;
+  }
+  if (promptAnnounced || voice.isPlaying()) {
+    return;
+  }
   LOG_INFO("\nMode aktif: %s. Tempelkan jari...",
            deviceMode.isEnrolling() ? "ENROLLMENT" : "IDENTIFICATION");
+  voice.playTrack(static_cast<uint16_t>(VoiceTrack::PlaceFinger));
+  promptAnnounced = true;
+}
+
+void sendImage() {
+  const bool enrolling = deviceMode.isEnrolling();
+  const ServerReply reply =
+      enrolling ? client.enroll(image, deviceMode.enrollmentUserId())
+                : client.identify(image);
+  const bool sent = reply.httpCode >= 200 && reply.httpCode < 300;
+  LOG_INFO(">>> Upload ke server %s <<<", sent ? "BERHASIL" : "GAGAL");
+
+  // Titik ini balasan server sudah diterima utuh. Baru sekarang suara
+  // hasil boleh diputar; sebelum ini perangkat sengaja diam.
+  const GateDecision decision =
+      enrolling ? decideEnrollSound(reply.httpCode, reply.body.c_str())
+                : decideIdentifySound(reply.httpCode, reply.body.c_str());
+  LOG_INFO("Keputusan suara: %s (%s)", toString(decision.track),
+           decision.reason);
+  if (decision.track != VoiceTrack::None) {
+    voice.playTrack(static_cast<uint16_t>(decision.track));
+  }
+}
+
+// Satu putaran: umumkan siap, potret jari, pindahkan gambarnya, kirim.
+void scanFinger() {
+  announceReadyIfNeeded();
 
   const SensorStatus captured = sensor.captureFinger();
   if (captured != SensorStatus::Ok) {
-    LOG_INFO("Gagal mengambil fingerprint: %s", toString(captured));
-    delay(settings::kCaptureRetryDelayMs);
+    if (captured == SensorStatus::NoFinger) {
+      // Masih menunggu jari yang sama; suara "tempel jari" tidak diulang.
+      delay(settings::kNoFingerRetryDelayMs);
+    } else {
+      LOG_INFO("Gagal mengambil fingerprint: %s", toString(captured));
+      delay(settings::kCaptureRetryDelayMs);
+    }
     return;
   }
+
+  // Jari sudah menempel: hentikan suara apa pun yang sedang berjalan
+  // dan diam sampai balasan server diterima di sendImage().
+  voice.stop();
+  promptAnnounced = false;
   delay(settings::kImageSettleDelayMs);
 
   const SensorStatus downloaded = sensor.downloadImage(image);
@@ -76,6 +132,8 @@ void setup() {
   Serial.setTimeout(settings::kSerialTimeoutMs);
 
   sensor.begin(settings::kR503Baud, pins::kR503Rx, pins::kR503Tx);
+  voice.begin(settings::kAudioBaud, pins::kAudioRx, pins::kAudioTx,
+              settings::kAudioVolume);
   wifi.begin(WIFI_SSID, WIFI_PASSWORD);
   webSocket.begin();
   serialMenu.printHelp();
@@ -87,5 +145,6 @@ void loop() {
   wifi.keepAlive();
   webSocket.loop();
   serialMenu.poll();
+  voice.loop();
   scanFinger();
 }
