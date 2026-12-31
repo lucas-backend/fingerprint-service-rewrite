@@ -5,7 +5,7 @@
 #include <string.h>
 
 // Pembacaan JSON di sini sengaja sempit: hanya field-field kontrak
-// identify/enroll yang dicari, tanpa library JSON tambahan di firmware.
+// identify yang dicari, tanpa library JSON tambahan di firmware.
 // Nilai yang dibandingkan semuanya sederhana (boolean, null, dan kode
 // teks seperti "ALREADY_RECORDED"), jadi tidak perlu parser JSON penuh.
 namespace {
@@ -295,21 +295,6 @@ GateDecision decideIdentifySound(int httpCode, const char *responseBody) {
                   "Tidak dicatat");
 }
 
-GateDecision decideEnrollSound(int httpCode, const char *responseBody) {
-  if (!isSuccessCode(httpCode)) {
-    return decision(VoiceTrack::None,
-                    "server menolak registrasi, tidak ada suara",
-                    "Registrasi gagal", "Coba lagi");
-  }
-  if (responseBody != nullptr && boolFieldIs(responseBody, "success", false)) {
-    return decision(VoiceTrack::None,
-                    "server menyatakan registrasi gagal, tidak ada suara",
-                    "Registrasi gagal", "Coba lagi");
-  }
-  return decision(VoiceTrack::EnrollmentSuccess,
-                  "server: registrasi berhasil", "Registrasi", "Berhasil");
-}
-
 const char *toString(VoiceTrack track) {
   switch (track) {
     case VoiceTrack::None:
@@ -324,8 +309,6 @@ const char *toString(VoiceTrack track) {
       return "/mp3/0004.mp3 anda sudah absen hari ini";
     case VoiceTrack::PlaceFinger:
       return "/mp3/0005.mp3 tempel jari";
-    case VoiceTrack::EnrollmentSuccess:
-      return "/mp3/0006.mp3 registrasi berhasil";
   }
   return "tidak dikenal";
 }

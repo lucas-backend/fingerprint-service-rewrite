@@ -6,18 +6,23 @@ Firmware ESP32 untuk membaca image sidik jari dari sensor **R503** melalui UART,
 >
 > | Lokasi | Isi |
 > | --- | --- |
-> | `src/gate/main.cpp` | firmware gerbang |
+> | `src/gate/main.cpp` | firmware gabungan gerbang + stasiun registrasi |
 > | `lib/R503Protocol`, `lib/R503` | protokol paket dan driver sensor |
 > | `lib/GateNetwork` | WiFi dan pengiriman HTTP |
 > | `lib/GateResult` | keputusan suara dan LCD dari respon server (bisa diuji di komputer) |
 > | `lib/GateDisplay` | layar LCD I2C 16x2 (alamat dicari otomatis) |
 > | `lib/VoicePrompt` | pemutar suara DFPlayer Mini |
-> | `lib/LegacyControl` | mode enroll, menu serial, WebSocket (sementara) |
+> | `lib/StationProtocol` | frame serial stasiun registrasi + CRC32 (bisa diuji di komputer) |
 > | `include/board_pins.h`, `include/app_settings.h` | pin, baud rate, batas waktu |
 >
-> **Server:** Express sudah dihapus. Identifikasi lewat backend limen
-> (`/api/v1/fingerprint/identify`), enroll sementara langsung ke service .NET;
-> lihat `include/config.example.h`. Alamat port `3000` di bawah sudah tidak berlaku.
+> **Server:** Express sudah dihapus. Satu firmware ini punya dua peran:
+> gerbang identify lewat WiFi ke backend limen
+> (`POST /api/v1/fingerprint/identify`, header `X-Device-Key`, HTTPS),
+> dan stasiun registrasi lewat serial USB untuk halaman admin frontend.
+> Registrasi tidak lagi dikirim ESP32 lewat WiFi: browser admin yang
+> mengunggah capture ke backend dengan sesi admin. Lihat
+> `include/config.example.h`. Bagian lama di bawah yang menyebut port
+> `3000`, gateway Express, atau enroll dari ESP32 sudah tidak berlaku.
 >
 > Build: `pio run`. Flash: `pio run -t upload`. Uji protokol di komputer: `pio test -e native`.
 
@@ -33,7 +38,7 @@ GPIO26 lewat resistor 1 kOhm, TX DFPlayer ke GPIO25):
 | `/mp3/0003.mp3` | gagal, sidik jari tidak dikenal | server: `matched=false` |
 | `/mp3/0004.mp3` | anda sudah absen hari ini | server: `attendance.duplicate=true` / `ALREADY_RECORDED` |
 | `/mp3/0005.mp3` | tempel jari | sekali saat perangkat siap menerima jari |
-| `/mp3/0006.mp3` | registrasi berhasil | server enroll membalas sukses |
+| `/mp3/0006.mp3` | registrasi berhasil | tidak diputar firmware (hasil unggahan diketahui frontend) |
 
 Saat siswa menempelkan jari, **tidak ada suara hasil yang langsung
 diputar**. Suara yang sedang berjalan dihentikan, lalu perangkat diam
@@ -59,7 +64,7 @@ di tulisan firmware sebelumnya:
 | --- | --- | --- |
 | Booting | Menyiapkan alat | Mohon tunggu... |
 | Menyambung WiFi | Menghubungkan | WiFi... |
-| Siap | Tempel jari | Siap absen / Registrasi |
+| Siap | Tempel jari | Siap absen |
 | Jari menempel, menunggu server | Memproses... | Mohon tunggu |
 | Absen tercatat | Nama siswa | Hadir / Terlambat N mnt |
 | Check_out tercatat | Nama siswa | Sampai jumpa |
@@ -67,7 +72,31 @@ di tulisan firmware sebelumnya:
 | Tidak dikenal | Tidak dikenal | Coba lagi |
 | Gagal menyimpan / server error | Gagal tersimpan | Coba lagi |
 | Tidak dicatat server | Nama siswa | Tidak dicatat |
-| Registrasi | Registrasi | Berhasil / (gagal: Registrasi gagal, Coba lagi) |
+| Registrasi (stasiun USB) | Registrasi | Tempel jari / Terkirim / Batal / Gagal / Tidak ada jari |
+
+### Registrasi sidik jari (stasiun USB)
+
+Registrasi dilakukan dari halaman admin frontend
+`/admin/sidik-jari/registrasi` di Chrome/Edge (Web Serial, HTTPS atau
+localhost), dengan perangkat yang sama dicolok USB ke komputer admin:
+
+1. Admin memilih user, lalu menghubungkan perangkat dari halaman itu.
+2. Browser membuka serial **460800 baud** dan mengirim perintah teks
+   `CAPTURE` untuk tiap gambar (3 gambar per user).
+3. Firmware menjeda identify gerbang, menunggu jari sampai 15 detik,
+   lalu membalas satu frame biner:
+   `A5 5A | status | panjang (little-endian) | payload | CRC32 (little-endian)`.
+   Status `00` sukses dengan payload tepat 18.432 byte, `01` tidak ada
+   jari, `02` sensor gagal, `03` perintah tidak dikenal. `ABORT` dari
+   browser membatalkan capture tanpa frame balasan.
+4. Frontend mengunggah gambar ke backend limen
+   (`POST /api/v1/fingerprint/enroll/raw?externalUserId=<UUID user>`)
+   memakai sesi admin + CSRF. ESP32 tidak menyimpan kredensial admin
+   dan tidak enroll lewat WiFi.
+
+Selama capture stasiun, log teks serial ditekan agar tidak menyela
+frame biner. Di luar itu Serial Monitor memakai baud yang sama,
+460800.
 
 ---
 
@@ -97,7 +126,7 @@ Mengambil image sidik jari dari sensor R503 dan mengirimkannya ke backend sebaga
 - Tidak melakukan matching/identification sidik jari.
 - Tidak menyimpan template sidik jari.
 - Tidak menyimpan image secara permanen (hanya di RAM, hilang saat reboot).
-- Enrollment dapat dimulai oleh admin melalui Serial Monitor.
+- Registrasi dimulai admin dari halaman frontend lewat USB (lihat di atas), bukan dari ESP32.
 - Tidak memvalidasi checksum packet R503 (lihat [bagian UART](#3-uart)).
 - Tidak memiliki mekanisme retry otomatis ke server (hanya loop sederhana).
 
@@ -134,7 +163,7 @@ HardwareSerial R503(2);   // gunakan UART2
 | Format | `SERIAL_8N1` (8 data bit, no parity, 1 stop bit) |
 | ESP32 RX (dari R503 TX) | GPIO16 |
 | ESP32 TX (ke R503 RX) | GPIO17 |
-| Serial monitor | 115200 baud (`Serial.begin(115200)`) |
+| Serial USB | 460800 baud (Serial Monitor dan Web Serial frontend) |
 
 ### Struktur packet R503
 
@@ -192,13 +221,12 @@ uploadImage()                    ── kirim command UpImage (0x0A)
 uploadToServer(mode)             ── HTTP POST imageBuffer
       │
       ▼
-delay(3000) → ulangi loop
+cooldown 3 detik (non-blocking) → ulangi loop
 ```
 
-Mode default firmware adalah **IDENTIFICATION**. Mode dan enrollment dapat
-dikendalikan melalui CLI pada Serial Monitor. Pada mode enrollment, firmware
-meminta `externalUserId` sebelum melakukan capture dan menambahkan ID tersebut
-ke URL enrollment.
+Perangkat selalu siap identify sebagai gerbang. Bila browser admin
+mengirim `CAPTURE` lewat serial USB, identify dijeda selama capture
+registrasi itu, lalu gerbang lanjut lagi.
 
 ### Detail `getImage()`
 
@@ -282,33 +310,34 @@ Implementasi pada `uploadToServer()`:
 | Item | Nilai |
 | --- | --- |
 | Method | `POST` (`http.POST`) |
-| Identification | `SERVER_URL`, default `http://192.168.137.1:3000/api/fingerprint/identify` |
-| Enrollment | `SERVER_ENROLL_URL?externalUserId=<id>`, default `http://192.168.137.1:3000/api/fingerprint/enroll/raw` |
+| Identification | `SERVER_URL` di `config.h`, contoh `https://api.limen.id/api/v1/fingerprint/identify` |
+| Header wajib | `X-Device-Key: <DEVICE_KEY>` (dari Create Device / Rotate Key di admin) |
+| Registrasi | bukan HTTP dari ESP32; capture dikirim ke browser admin lewat serial USB |
 | Content-Type | `application/octet-stream` |
 | Body | `imageBuffer` sebanyak `imageSize` byte (raw packed image) |
 | Timeout | `http.setTimeout(15000)` (15 detik) |
 | Sukses | HTTP status `2xx` (`httpCode >= 200 && httpCode < 300`) |
 
-> **Catatan penting:** Kedua endpoint adalah milik **server gateway** pada port
-> `3000`, bukan endpoint yang dipanggil langsung dari ESP32 ke
-> `fingerprint-service`. Gateway meneruskan request ke service internal.
+> **Catatan penting:** ESP32 hanya memanggil endpoint identify backend
+> limen. Backend yang meneruskan ke fingerprint-service internal.
+> `http://api.limen.id` mengalihkan ke HTTPS, jadi pakai URL `https://`
+> (firmware mendukungnya; isi `LIMEN_ROOT_CA` di `config.h` agar
+> sertifikat server diverifikasi). HTTP biasa hanya untuk tes LAN,
+> misalnya `http://192.168.1.100:8000/api/v1/fingerprint/identify`.
 
-### Kontrak enrollment raw
+### Kontrak registrasi
 
-Enrollment menggunakan:
+Yang memanggil endpoint enroll adalah frontend, bukan ESP32:
 
 ```text
-POST /api/fingerprint/enroll/raw?externalUserId=<id>
+POST /api/v1/fingerprint/enroll/raw?externalUserId=<UUID user>
 Content-Type: application/octet-stream
 Body: 18432 byte raw packed image
 ```
 
-`externalUserId` wajib berupa UUID yang sudah ada pada kolom `users.id` di
-database. Contoh:
-
-```text
-/api/fingerprint/enroll/raw?externalUserId=550e8400-e29b-41d4-a716-446655440000
-```
+`externalUserId` adalah UUID user yang dipilih admin di halaman
+registrasi. ESP32 hanya menyerahkan gambarnya ke browser lewat frame
+serial (lihat bagian Registrasi sidik jari di atas).
 
 ### Response yang diharapkan
 
@@ -351,7 +380,7 @@ raw packed image bytes (18.432 byte ideal)
 ESP32 RAM (imageBuffer[32768])
  │  HTTP POST application/octet-stream
  ▼
-server :3000 /api/fingerprint/identify
+backend limen /api/v1/fingerprint/identify
  │
  ▼
 ASP.NET fingerprint-service
@@ -365,36 +394,23 @@ ASP.NET fingerprint-service
 
 ## 8. Configuration
 
-Seluruh konfigurasi **hard-coded** di `esp32/src/main.cpp`:
+Kredensial dan alamat server ada di `esp32/include/config.h`
+(gitignored; salin dari `config.example.h`):
 
-| Konfigurasi | Constanta / definisi | Keterangan |
-| --- | --- | --- |
-| Wi-Fi SSID | `WIFI_SSID` | Kredensial Wi-Fi (nilai tidak ditampilkan di dokumentasi ini) |
-| Wi-Fi Password | `WIFI_PASSWORD` | Kredensial Wi-Fi (nilai tidak ditampilkan) |
-| Server URL | `SERVER_URL` | Endpoint server |
-| Enrollment URL | `SERVER_ENROLL_URL` | Base endpoint enrollment raw |
-| Mode default | `mode = 0` | Identification |
-| Enrollment ID | `enrollmentExternalUserId` | Default `1`, dapat diubah dari CLI |
-| UART instance | `HardwareSerial R503(2)` | UART2 |
-| RX pin | `R503_RX` = 16 | GPIO16 |
-| TX pin | `R503_TX` = 17 | GPIO17 |
-| Baud rate | `R503_BAUD` = 57600 | UART R503 |
-| Serial monitor | `Serial.begin(115200)` | Debug |
-| Image buffer | `IMAGE_BUFFER_SIZE` = 32768 | Ukuran buffer RAM |
-| Transfer timeout | `MAX_TRANSFER_TIME` = 15000 | ms, `UpImage` |
-| HTTP timeout | `http.setTimeout(15000)` | ms |
+| Konfigurasi | Keterangan |
+| --- | --- |
+| `WIFI_SSID`, `WIFI_PASSWORD` | Wi-Fi 2.4 GHz gerbang |
+| `SERVER_URL` | Endpoint identify, contoh `https://api.limen.id/api/v1/fingerprint/identify`; HTTP ke IP LAN hanya untuk tes |
+| `DEVICE_KEY` | Kunci perangkat dari Create Device / Rotate Key di admin (hanya tampil sekali), dikirim sebagai `X-Device-Key` |
+| `LIMEN_ROOT_CA` | Opsional: PEM root CA untuk verifikasi sertifikat HTTPS |
 
-> **Security:** Credential Wi-Fi (`WIFI_SSID`, `WIFI_PASSWORD`) dan `SERVER_URL` saat ini **hard-coded** di source. Untuk production sebaiknya dipindahkan ke mekanisme konfigurasi terpisah (mis. NVS/Preferences atau build flags) dan tidak di-commit. Rekomendasi ini belum diimplementasikan.
+Pin ada di `include/board_pins.h`, baud rate dan batas waktu di
+`include/app_settings.h` (serial USB 460800, UART R503 57600).
 
-Konfigurasi melalui `platformio.ini`:
-
-```ini
-[env:esp32dev]
-platform = espressif32
-board = esp32dev
-framework = arduino
-monitor_speed = 115200
-```
+> **Security:** `config.h` berisi password Wi-Fi dan `DEVICE_KEY`;
+> jangan pernah di-commit. Bila `LIMEN_ROOT_CA` kosong, HTTPS tetap
+> dipakai tetapi sertifikat server tidak diverifikasi dan firmware
+> mencatat peringatan di Serial Monitor.
 
 ---
 
@@ -418,40 +434,25 @@ pio run
 # Upload ke board (sesuaikan COM port)
 pio run --target upload
 
-# Serial monitor
-pio device monitor --baud 115200
+# Serial monitor (460800, sama dengan Web Serial frontend)
+pio device monitor --baud 460800
 ```
 
-### CLI Serial Monitor
+### Perintah serial
 
-Gunakan Serial Monitor pada **115200 baud** dengan line ending **Newline**.
-Saat boot, firmware menampilkan menu admin. Perintah yang tersedia:
+Serial USB berjalan pada **460800 baud**. Perintah teks yang dikenal
+firmware hanya dua, dipakai halaman registrasi frontend lewat Web
+Serial (boleh juga diketik manual di Serial Monitor dengan line
+ending Newline untuk tes):
 
 | Perintah | Fungsi |
 | --- | --- |
-| `menu` atau `help` | Menampilkan menu admin |
-| `i`, `identify`, `identification` | Mengaktifkan mode identification |
-| `e`, `enroll` | Memulai enrollment interaktif dan meminta ID pengguna |
-| `enroll <id>` | Memulai enrollment langsung dengan ID yang diberikan |
-| `status` | Menampilkan mode, enrollment ID, status Wi-Fi, dan IP ESP32 |
-| `cancel` | Membatalkan enrollment dan kembali ke identification |
+| `CAPTURE` | Ambil satu gambar sidik jari, balas frame biner ke pengirim |
+| `ABORT` | Batalkan capture yang sedang menunggu jari (tanpa frame balasan) |
 
-#### Contoh enrollment interaktif
-
-```text
-> enroll
-=== PENDAFTARAN FINGERPRINT ===
-Masukkan externalUserId lalu tekan Enter.
-Contoh: 550e8400-e29b-41d4-a716-446655440000
-> 550e8400-e29b-41d4-a716-446655440000
-ID pengguna: 550e8400-e29b-41d4-a716-446655440000
-Mode ENROLLMENT aktif.
-Tempelkan jari untuk mendaftarkan fingerprint.
-```
-
-Setelah image berhasil diambil, firmware mengirimkannya ke endpoint enrollment
-raw. Setelah proses selesai, mode tetap enrollment sampai admin mengetik
-`cancel` atau memilih `identify`.
+Perintah lain dibalas frame status `03` (tidak dikenal). Registrasi
+sehari-hari dilakukan dari halaman admin frontend, bukan diketik
+manual: frontend yang memilih user dan mengunggah gambarnya.
 
 ### Library
 
@@ -461,33 +462,18 @@ Tidak ada dependensi library eksternal pada `platformio.ini`; firmware hanya men
 
 ```text
 Menghubungkan WiFi...
-WiFi terhubung.
-IP ESP32: 192.168.x.x
-
---------------------------------------
-Tempelkan jari...
---------------------------------------
->>> Fingerprint image berhasil diambil!
-...
-[DATA] ... | Total: ...
-[END] Payload: ...
-PAYLOAD IMAGE = 18432 bytes
+WiFi terhubung. IP ESP32: 192.168.x.x
+Firmware gerbang + stasiun registrasi siap. ...
+Mode gerbang aktif. Tempelkan jari...
+POST https://api.limen.id/api/v1/fingerprint/identify
 HTTP Status: 200
 Response server:
-{"success":true,...}
+{"data":{...}}
 ```
 
-Contoh tampilan CLI saat enrollment:
-
-```text
-Mode ENROLLMENT aktif.
-Tempelkan jari untuk mendaftarkan fingerprint.
-...
-Endpoint: http://192.168.137.1:3000/api/fingerprint/enroll/raw?externalUserId=550e8400-e29b-41d4-a716-446655440000
-HTTP Status: 200
-Response server:
-{"success":true,"subjectId":1,"fingerprintId":2,"externalUserId":"550e8400-e29b-41d4-a716-446655440000"}
-```
+Selama capture registrasi log ditekan; sesudahnya muncul satu baris
+ringkasan, misalnya `Stasiun registrasi: gambar terkirim ke browser
+admin`.
 
 ---
 
@@ -515,7 +501,7 @@ GET_IMAGE: header timeout
 
 ### Payload tidak 18.432 byte
 
-- Firmware tidak memvalidasi ukuran. Jika server menolak dengan pesan `Expected: 18432, Actual: ...`, berarti transfer packet R503 tidak lengkap.
+- Firmware hanya mengirim gambar yang tepat 18.432 byte; transfer yang tidak lengkap dianggap gagal dan tidak dikirim.
 - Periksa kestabilan UART (kabel, panjang kabel, baud rate) dan coba ulangi capture.
 
 ### Wi-Fi gagal
@@ -526,29 +512,33 @@ GET_IMAGE: header timeout
 ### HTTP gagal
 
 - `HTTP Status: -1` (atau `<= 0`) → server tidak dapat dijangkau.
-- Pastikan `SERVER_URL` mengarah ke IP LAN komputer yang menjalankan server (bukan `localhost`).
-- Untuk enrollment, pastikan `SERVER_ENROLL_URL` memakai IP LAN dan port gateway
-  `3000`, bukan port internal fingerprint-service `5001`.
-- Pastikan ESP32 dan komputer berada di jaringan yang sama.
-- Pastikan server berjalan di port `3000` dan firewall mengizinkan koneksi masuk.
+- Pastikan `SERVER_URL` benar: produksi `https://api.limen.id/api/v1/fingerprint/identify`
+  (yang `http://` hanya mengalihkan ke HTTPS), tes LAN memakai IP server
+  backend, bukan `localhost`.
+- HTTP 401 dari identify berarti `DEVICE_KEY` salah/kosong atau
+  perangkatnya nonaktif di admin; buat/rotasi kunci perangkat lalu
+  perbarui `config.h`.
+- Untuk tes LAN, pastikan ESP32 dan server backend berada di jaringan
+  yang sama dan firewall mengizinkan koneksi masuk ke port backend.
 
 ---
 
 ## 11. Dependency antar-service
 
 ```text
-ESP32
-  │  HTTP POST application/octet-stream (18.432 byte)
-  ▼
-server :3000 /api/fingerprint/identify
-  │  HTTP POST application/octet-stream
-  ▼
-fingerprint-service :5001 /api/v1/fingerprints/identify
-  │
-  ▼
-SourceAFIS + limen_db
+Identify (gerbang):
+ESP32 ── HTTPS POST /api/v1/fingerprint/identify + X-Device-Key ──▶ backend limen
+                                                                      │
+                                                                      ▼
+                                                              fingerprint-service
+
+Registrasi (stasiun):
+ESP32 ── frame serial USB (CAPTURE) ──▶ browser admin frontend
+                                            │ POST /api/v1/fingerprint/enroll/raw
+                                            │ (sesi admin + CSRF)
+                                            ▼
+                                        backend limen ──▶ fingerprint-service
 ```
 
-ESP32 bergantung sepenuhnya pada server sebagai gateway. ESP32 tidak berkomunikasi langsung langsung dengan fingerprint-service maupun MySQL.
-
-Urutan menjalankan sistem lengkap dapat dilihat pada bagian **Runbook End-to-End** di `server/README.md`.
+ESP32 tidak berkomunikasi langsung dengan fingerprint-service maupun
+database, dan tidak menyimpan kredensial admin.

@@ -6,10 +6,15 @@
 // Semua baud rate dan batas waktu ada di sini. Satuan waktu: milidetik.
 namespace settings {
 
-// Serial Monitor
-constexpr uint32_t kSerialBaud = 115200;
+// Serial USB (UART0) dipakai bersama oleh Serial Monitor dan stasiun
+// registrasi Web Serial frontend, jadi baud-nya mengikuti frontend.
+constexpr uint32_t kSerialBaud = 460800;
 constexpr uint32_t kSerialTimeoutMs = 1000;
-constexpr uint32_t kSerialInputTimeoutMs = 30000;  // menunggu admin mengetik ID
+
+// Stasiun registrasi: browser admin menunggu frame paling lama 25
+// detik, jadi firmware menyerah menunggu jari sebelum itu.
+constexpr uint32_t kStationFingerWaitMs = 15000;
+constexpr uint32_t kStationPollIntervalMs = 50;
 
 // Sensor R503
 constexpr uint32_t kR503Baud = 57600;
@@ -20,7 +25,6 @@ constexpr uint32_t kR503ImageTimeoutMs = 15000;
 constexpr uint32_t kWifiConnectTimeoutMs = 30000;
 constexpr uint32_t kWifiRetryIntervalMs = 10000;
 constexpr uint16_t kHttpTimeoutMs = 15000;
-constexpr uint16_t kWebSocketPort = 81;
 
 // Suara DFPlayer Mini
 constexpr uint32_t kAudioBaud = 9600;

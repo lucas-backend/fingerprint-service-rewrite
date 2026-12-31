@@ -10,23 +10,24 @@ struct ServerReply {
   String body;
 };
 
-// Mengirim gambar sidik jari ke server lewat HTTP POST.
+// Mengirim gambar sidik jari ke endpoint identify backend limen.
+// Registrasi tidak lewat sini: capture registrasi dikirim ke browser
+// admin lewat serial USB, lalu frontend yang mengunggahnya.
 class IdentifyClient {
  public:
-  IdentifyClient(const char *identifyUrl, const char *enrollUrl);
+  // rootCaPem boleh nullptr: HTTPS tetap dipakai, tetapi sertifikat
+  // server tidak diverifikasi (peringatan dicatat sekali ke log).
+  IdentifyClient(const char *identifyUrl, const char *deviceKey,
+                 const char *rootCaPem);
 
-  // Keduanya menunggu balasan server selesai diterima, lalu
-  // mengembalikan kode HTTP dan isi balasannya untuk diputuskan
-  // pemanggil (misalnya suara apa yang boleh diputar).
+  // Menunggu balasan server selesai diterima, lalu mengembalikan kode
+  // HTTP dan isi balasannya untuk diputuskan pemanggil (misalnya
+  // suara apa yang boleh diputar).
   ServerReply identify(const FingerprintImage &image);
 
-  // Sementara: dihapus di tahap 3 saat registrasi pindah ke stasiun.
-  ServerReply enroll(const FingerprintImage &image,
-                     const String &externalUserId);
-
  private:
-  ServerReply post(const String &url, const FingerprintImage &image);
-
   const char *identifyUrl_;
-  const char *enrollUrl_;
+  const char *deviceKey_;  // tidak pernah dicetak ke log
+  const char *rootCaPem_;
+  bool warnedInsecureTls_ = false;
 };

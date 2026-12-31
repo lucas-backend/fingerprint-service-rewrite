@@ -136,21 +136,7 @@ void test_server_error_plays_nothing() {
   assertTrack(VoiceTrack::None, decideIdentifySound(200, nullptr));
 }
 
-void test_enroll_success_plays_registration_success() {
-  const char *body =
-      "{\"success\":true,\"subjectId\":1,\"fingerprintId\":2,"
-      "\"externalUserId\":\"550e8400-e29b-41d4-a716-446655440000\","
-      "\"templateSize\":1234}";
-  assertTrack(VoiceTrack::EnrollmentSuccess, decideEnrollSound(200, body));
-}
 
-void test_enroll_failure_plays_nothing() {
-  assertTrack(VoiceTrack::None,
-              decideEnrollSound(401, "{\"success\":false}"));
-  assertTrack(VoiceTrack::None,
-              decideEnrollSound(200, "{\"success\":false}"));
-  assertTrack(VoiceTrack::None, decideEnrollSound(0, ""));
-}
 
 }  // namespace
 
@@ -171,7 +157,5 @@ int main() {
   RUN_TEST(test_unrecorded_reasons_play_nothing);
   RUN_TEST(test_matched_without_attendance_plays_nothing);
   RUN_TEST(test_server_error_plays_nothing);
-  RUN_TEST(test_enroll_success_plays_registration_success);
-  RUN_TEST(test_enroll_failure_plays_nothing);
   return UNITY_END();
 }

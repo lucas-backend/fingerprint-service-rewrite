@@ -14,7 +14,9 @@ enum class VoiceTrack : uint16_t {
   UnknownFinger = 3,       // "gagal, sidik jari tidak dikenal"
   AlreadyPresentToday = 4, // "anda sudah absen hari ini"
   PlaceFinger = 5,         // "tempel jari"
-  EnrollmentSuccess = 6,   // "registrasi berhasil"
+  // Track 6 ("registrasi berhasil") tidak diputar firmware: capture
+  // registrasi hanya dikirim ke browser admin, dan berhasil tidaknya
+  // unggahan ke backend diketahui frontend, bukan perangkat ini.
 };
 
 struct GateDecision {
@@ -41,9 +43,5 @@ struct GateDecision {
 // AFTER_CUTOFF sengaja tidak dianggap pulang: server belum mencatat
 // check_out, jadi firmware tidak boleh mengklaim absen pulang berhasil.
 GateDecision decideIdentifySound(int httpCode, const char *responseBody);
-
-// Memutuskan suara setelah respon enroll dari server diterima.
-// Hanya respon 2xx yang tidak menyatakan success=false yang berbunyi.
-GateDecision decideEnrollSound(int httpCode, const char *responseBody);
 
 const char *toString(VoiceTrack track);
